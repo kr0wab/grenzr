@@ -5,6 +5,9 @@
 .claude
 .env
 .env.*
+# fichier d'accès déposé par google-github-actions/auth dans le dossier du code
+gha-creds-*.json
+.github/
 node_modules/
 data/cache/
 design/

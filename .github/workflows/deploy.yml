@@ -33,9 +33,9 @@ jobs:
       - uses: google-github-actions/setup-gcloud@v2
 
       - name: Copie du code pour la mise à jour hebdomadaire
+        # git archive : seulement les fichiers suivis par git (pas le fichier d'accès gha-creds-*.json déposé par l'étape auth)
         run: |
-          tar -czf "$RUNNER_TEMP/source.tgz" --exclude=.git --exclude=node_modules --exclude=data/cache \
-            --exclude='public/maquette-*' .
+          git archive --format=tar.gz -o "$RUNNER_TEMP/source.tgz" HEAD -- . ':(exclude)public/maquette-*'
           gcloud storage cp "$RUNNER_TEMP/source.tgz" gs://grenzr-build/source.tgz
 
       - name: Horaires et serveur (Cloud Build → Cloud Run)

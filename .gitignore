@@ -13,3 +13,6 @@ data/cache/
 
 # cache de Firebase CLI
 .firebase/
+
+# fichier d'accès de google-github-actions/auth (CI)
+gha-creds-*.json

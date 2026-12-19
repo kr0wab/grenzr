@@ -85,13 +85,26 @@ Une seule fois, pour activer les API et créer le site `grenzr` :
 scripts/gcp-setup.sh <id-du-projet>
 ```
 
-Ensuite, à chaque mise en ligne :
+### Déploiement automatique (GitHub)
+
+Le code est sur GitHub (dépôt privé `kr0wab/grenzr`). **Chaque push sur `main` met le site en ligne** grâce au workflow `.github/workflows/deploy.yml`. Il enchaîne trois étapes :
+
+1. dépôt d'une copie du code dans `gs://grenzr-build/source.tgz`, pour la mise à jour hebdomadaire ;
+2. Cloud Build avec `scripts/cloudbuild-data.json` : horaires (`npm run build-data`), image, Cloud Run ;
+3. Firebase Hosting, une fois le serveur à jour.
+
+Il dure environ 5 minutes. On peut aussi le relancer à la main depuis l'onglet **Actions** du dépôt (« Run workflow »).
+
+- GitHub accède à Google Cloud **sans clé stockée**, par fédération d'identité : seuls les jobs du dépôt `kr0wab/grenzr` sur la branche `main` sont acceptés, et ils agissent sous le compte de service `grenzr-data`. C'est installé une fois pour toutes avec `scripts/gcp-github.sh <id-du-projet>`.
+- Si une étape échoue, la version en ligne reste en place. Le lien vers la build Cloud Build est dans le journal du workflow.
+
+Déploiement manuel depuis un poste, en secours :
 
 ```bash
 scripts/deploy.sh <id-du-projet>
 ```
 
-Le déploiement embarque `data/*.json` tels qu'ils sont sur le disque.
+Il embarque `data/*.json` tels qu'ils sont sur le disque, contrairement au workflow qui régénère les horaires.
 
 ### Mise à jour automatique des horaires
 
@@ -105,7 +118,7 @@ Chaque **lundi à 4 h** (heure de Paris), la tâche Cloud Scheduler `grenzr-data
 Si une étape échoue (une source indisponible, par exemple), la version en ligne reste en place.
 
 - La build tourne sous le compte de service `grenzr-data`, qui n'a que les droits nécessaires.
-- Elle part du code déposé dans `gs://grenzr-build/source.tgz` par le dernier `scripts/deploy.sh` (sans `.env`, `node_modules` ni cache) : **une modification du code n'est prise en compte qu'après un `scripts/deploy.sh`**.
+- Elle part du code déposé dans `gs://grenzr-build/source.tgz` par le dernier déploiement (workflow GitHub ou `scripts/deploy.sh`), sans `.env`, `node_modules` ni cache : c'est donc toujours la dernière version poussée sur `main`.
 - Installation, une seule fois :
 
 ```bash

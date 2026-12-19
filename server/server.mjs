@@ -1,6 +1,7 @@
 // Serveur HTTP minimal : fichiers statiques + API JSON.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { brotliCompressSync, gzipSync, constants as zlibConstants } from 'node:zlib';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SOURCES, STATION_EXTRAS } from './config.mjs';
@@ -19,10 +20,20 @@ const STATIC = [
 ];
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' };
 
-const json = (res, status, body) => {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(body));
-};
+// Réponses compressées (brotli, sinon gzip) quand le navigateur l'accepte : l'API n'est pas compressée par
+// Firebase Hosting, et son volume (véhicules toutes les 30 s, réseau) pèse sur le transfert gratuit (360 Mo/jour).
+function send(res, status, headers, body) {
+  const accept = res.req?.headers['accept-encoding'] ?? '';
+  const enc = body.length < 1024 ? null : /\bbr\b/.test(accept) ? 'br' : /\bgzip\b/.test(accept) ? 'gzip' : null;
+  if (enc) {
+    body = enc === 'br' ? brotliCompressSync(body, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 5 } }) : gzipSync(body);
+    headers = { ...headers, 'Content-Encoding': enc };
+  }
+  res.writeHead(status, { ...headers, Vary: 'Accept-Encoding', 'Content-Length': body.length });
+  res.end(body);
+}
+const json = (res, status, body) =>
+  send(res, status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, Buffer.from(JSON.stringify(body)));
 
 // Tableaux suisses autorisés (gare de Saint-Louis, EuroAirport)
 const CH_BOARDS = new Set(Object.values(STATION_EXTRAS).map(e => e.chBoard?.id).filter(Boolean));
@@ -93,8 +104,9 @@ async function serveStatic(res, pathname) {
     if (!file.startsWith(dir)) break;
     try {
       const body = await readFile(file);
-      res.writeHead(200, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream' });
-      return res.end(body);
+      const type = TYPES[extname(file)] ?? 'application/octet-stream';
+      return /^(text|application\/json|image\/svg)/.test(type) ? send(res, 200, { 'Content-Type': type }, body)
+        : (res.writeHead(200, { 'Content-Type': type }), res.end(body));
     } catch { /* essaie le préfixe suivant */ }
   }
   res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });

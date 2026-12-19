@@ -14,13 +14,13 @@ for f in data/network.json data/timetable.json data/distriflex.json; do
 done
 
 # 1. Serveur : image construite par Cloud Build à partir du Dockerfile
-#    - facturation à la requête, instances éteintes au repos (min 0), 3 au maximum
+#    - facturation à la requête, instances éteintes au repos (min 0), 2 au maximum (plafond de coût)
 #    - SHAREDMOBILITY_CONTACT : facultatif, sinon la valeur de server/config.mjs
 ENV_ARGS=()
 [[ -n ${SHAREDMOBILITY_CONTACT:-} ]] && ENV_ARGS=(--set-env-vars "SHAREDMOBILITY_CONTACT=$SHAREDMOBILITY_CONTACT")
 gcloud run deploy "$SERVICE" --source . --project "$PROJECT" --region "$REGION" \
   --allow-unauthenticated --memory 512Mi --cpu 1 --concurrency 80 \
-  --min-instances 0 --max-instances 3 --timeout 60 ${ENV_ARGS[@]+"${ENV_ARGS[@]}"}
+  --min-instances 0 --max-instances 2 --max 2 --timeout 60 ${ENV_ARGS[@]+"${ENV_ARGS[@]}"}
 
 # 1 bis. Copie du code pour la mise à jour automatique des horaires (scripts/gcp-auto-data.sh), sans secrets ni cache
 if gcloud storage buckets describe gs://grenzr-build --project "$PROJECT" >/dev/null 2>&1; then

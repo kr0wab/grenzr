@@ -1,0 +1,4 @@
+[
+  { "name": "garder-5-recentes", "action": { "type": "Keep" }, "mostRecentVersions": { "keepCount": 5 } },
+  { "name": "supprimer-plus-de-7-jours", "action": { "type": "Delete" }, "condition": { "olderThan": "7d" } }
+]

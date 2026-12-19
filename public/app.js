@@ -505,6 +505,8 @@ vehiclePanel.addTo(map);
 
 function setVehicleFocus(focus) {
   state.vehicleFocus = focus;
+  // les véhicules ne sont chargés que pour une ligne ou un arrêt ouvert : on rattrape tout de suite si les données ont vieilli
+  if (focus && Date.now() - vehiclesLoadedAt > 25_000) loadVehicles();
   moveVehicles();
 }
 // Heure d'arrivée du véhicule à l'arrêt ouvert, ou null s'il n'y passe pas bientôt
@@ -629,9 +631,14 @@ function drawVehiclesOnStopList(now) {
   for (const el of [...layer.children]) if (!seen.has(el.dataset.vehicle)) el.remove();
 }
 
+// Véhicules : seulement quand ils sont affichés (ligne ou arrêt ouvert) et que la page est visible,
+// pour ne pas consommer de données (≈ 90 Ko par appel) pour rien.
+let vehiclesLoadedAt = 0;
 async function loadVehicles() {
+  if (!state.vehicleFocus || document.hidden) return;
+  vehiclesLoadedAt = Date.now();
   let r;
-  try { r = await fetch('/api/vehicles').then(r => r.json()); } catch { return; }
+  try { r = await fetch('/api/vehicles').then(r => r.json()); } catch { vehiclesLoadedAt = 0; return; }
   clockOffset = r.now - Date.now() / 1000;
   const seen = new Set();
   for (const v of r.vehicles) {
@@ -1143,8 +1150,9 @@ drawNetwork();
 renderLines();
 showTab('route');   // onglet ouvert par défaut
 loadMobility();
-setInterval(loadMobility, 60_000);
-loadVehicles();
+setInterval(() => { if (!document.hidden) loadMobility(); }, 60_000);
 setInterval(loadVehicles, 30_000);
+// retour sur la page après une pause : on remet tout de suite à jour ce qui est affiché
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadMobility(); setVehicleFocus(state.vehicleFocus); } });
 startGeolocation();
 setInterval(moveVehicles, 500);

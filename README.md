@@ -106,6 +106,14 @@ scripts/deploy.sh <id-du-projet>
 
 Il embarque `data/*.json` tels qu'ils sont sur le disque, contrairement au workflow qui régénère les horaires.
 
+### Coûts (objectif : rester dans la gratuité)
+
+- **Cloud Run** : facturation à la requête, 0 instance au repos, **2 au maximum** (plafond de coût en cas de pic ou d'abus). Le ping toutes les 10 min consomme moins de 0,3 % du quota gratuit.
+- **Transfert Firebase Hosting** (360 Mo/jour gratuits) : l'API répond compressée (brotli ou gzip, voir `send()` dans `server/server.mjs`) et l'app ne charge les véhicules que pour une ligne ou un arrêt ouvert, page visible.
+- **Images Docker** (0,5 Go gratuit) : nettoyage automatique, on garde les 5 plus récentes (`infra/artifact-cleanup.json`).
+- **Stockage** : les copies de code envoyées à Cloud Build sont supprimées après 7 jours (`infra/bucket-lifecycle-*.json`).
+- **Alerte budgétaire « Grenzr : alerte 1 € »** sur le compte de facturation : e-mail à 50 %, 90 % et 100 % (dépense réelle) et à 100 % prévus. Elle prévient, elle ne coupe rien.
+
 ### Mise à jour automatique des horaires
 
 Chaque **lundi à 4 h** (heure de Paris), la tâche Cloud Scheduler `grenzr-data-weekly` lance la build décrite dans `scripts/cloudbuild-data.json`. Elle enchaîne :

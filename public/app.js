@@ -1,4 +1,5 @@
 import { PASSES, loadPasses, savePasses, passById } from './settings.js';
+import { loadFavs, saveFavs, favKey, isFav, addFav, tripPlace } from './favorites.js';
 import { PRACTICAL, DISCOVER } from './destinations.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -53,72 +54,119 @@ const layers = {
 new ResizeObserver(() => map.invalidateSize()).observe(document.getElementById('map'));
 
 // ---------- volet mobile : trois positions (réduit, normal, plein écran) ----------
-// - réduit : seulement la poignée et les onglets, la carte prend le reste de l'écran (glisser vers le bas) ;
+// - réduit : seule la poignée dépasse au-dessus des onglets, la carte prend presque tout l'écran ;
 // - normal : moitié carte, moitié volet ;
-// - plein écran : à la saisie dans un champ d'itinéraire ou dans la recherche d'arrêt, pour voir les suggestions
-//   au-dessus du clavier (ou en glissant vers le haut).
+// - plein écran : à la saisie dans un champ d'itinéraire ou dans la recherche d'arrêt (ou en glissant vers le haut).
 // Changer d'onglet, ouvrir une fiche ou choisir un itinéraire ramène à la position normale.
-const sheetApp = $('.app'), sheetPanel = $('#panel'), sheetHandle = $('#sheet-handle');
+// Pour la fluidité, le volet a une taille fixe (du haut de l'écran jusqu'aux onglets) et ne bouge que par
+// translateY : aucune mise en page n'est recalculée pendant le glissement. La barre d'onglets est sortie du volet
+// (support fixe en bas) et la carte est agrandie dès le début du glissement, pour ne jamais découvrir de vide.
+const sheetApp = $('.app'), sheetPanel = $('#panel'), sheetHandle = $('#sheet-handle'), tabsNav = $('.tabs');
 const isMobile = matchMedia('(max-width: 760px)');
-const sheetMode = () => sheetApp.classList.contains('sheet-collapsed') ? 'collapsed' : sheetApp.classList.contains('sheet-full') ? 'full' : 'half';
-function setSheet(mode) {
-  if (sheetMode() === mode) { sheetPanel.style.transform = ''; return; }
-  const before = sheetPanel.getBoundingClientRect().top;   // inclut le décalage du glissement en cours
+const tabsDock = document.createElement('div');
+tabsDock.className = 'tabs-dock';
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');   // pas d'animation, donc pas de transitionend
+const SHEET_PEEK = 24;   // hauteur de la poignée, seule visible quand le volet est réduit
+let sheet = 'half', sheetGeo = null, sheetMapPending = false;
+
+function placeTabs() {
+  if (isMobile.matches) { tabsDock.append(tabsNav); sheetApp.append(tabsDock); }
+  else { tabsDock.remove(); $('.brand').after(tabsNav); }
+}
+// positions du volet (translateY en px) et hauteurs de carte, d'après la taille de l'écran
+function measureSheet() {
+  if (!isMobile.matches) { sheetGeo = null; sheetPanel.style.transform = ''; sheetApp.removeAttribute('style'); map.invalidateSize({ pan: false }); return; }
+  const H = window.innerHeight, dockH = tabsDock.offsetHeight;
+  sheetApp.style.setProperty('--dock-h', `${dockH}px`);
+  const top = sheetPanel.offsetTop;   // haut du volet en plein écran (offsetTop ignore la translation)
+  const height = H - top - dockH;
+  sheetGeo = { full: 0, half: Math.max(0, Math.round(H * 0.46 - 26 - top)), collapsed: height - SHEET_PEEK,
+    mapHalf: Math.round(H * 0.46), mapCollapsed: H - dockH - SHEET_PEEK + 26 };
+  applySheet(sheet, { animate: false, mapNow: true });
+}
+const sheetMapHeight = mode => (mode === 'collapsed' ? sheetGeo.mapCollapsed : sheetGeo.mapHalf);
+function setMapHeight(h) {
+  if (sheetApp.style.getPropertyValue('--map-h') === `${h}px`) return;
+  sheetApp.style.setProperty('--map-h', `${h}px`);
+  map.invalidateSize({ pan: false });   // le haut de la carte ne bouge pas : elle s'agrandit ou se réduit par le bas
+}
+function applySheet(mode, { animate = true, mapNow = true } = {}) {
+  sheet = mode;
   sheetApp.classList.toggle('sheet-collapsed', mode === 'collapsed');
   sheetApp.classList.toggle('sheet-full', mode === 'full');
-  if (mode === 'collapsed') sheetApp.style.setProperty('--peek', `${sheetPanel.offsetHeight}px`);
   sheetHandle.setAttribute('aria-expanded', String(mode !== 'collapsed'));
   sheetHandle.setAttribute('aria-label', mode === 'collapsed' ? 'Afficher le volet' : 'Réduire le volet pour agrandir la carte');
-  map.invalidateSize();   // tout de suite : un recadrage qui suit (fitBounds) doit voir la bonne taille
-  // animation : le volet repart de là où il était
-  const after = sheetPanel.getBoundingClientRect().top;
-  sheetPanel.classList.add('dragging');
-  sheetPanel.style.transform = `translateY(${before - after}px)`;
-  sheetPanel.getBoundingClientRect();
-  sheetPanel.classList.remove('dragging');
-  sheetPanel.style.transform = '';
+  if (!sheetGeo) return;
+  // bas du contenu atteignable au défilement : en position normale, le bas du volet est sous l'écran
+  sheetApp.style.setProperty('--sheet-pad', `${mode === 'full' ? 0 : sheetGeo.half}px`);
+  sheetPanel.classList.toggle('dragging', !animate);
+  sheetApp.style.setProperty('--sheet-y', `${sheetGeo[mode]}px`);
+  sheetPanel.style.transform = '';   // fin d'un glissement : on repart de la position du doigt vers la cible
+  if (!animate) { sheetPanel.getBoundingClientRect(); sheetPanel.classList.remove('dragging'); }
+  // carte : agrandie tout de suite ; réduite tout de suite si un recadrage suit (fiche ouverte),
+  // sinon à la fin de l'animation, pour ne pas découvrir le fond pendant que le volet remonte
+  const h = sheetMapHeight(mode);
+  const current = parseFloat(sheetApp.style.getPropertyValue('--map-h')) || 0;
+  if (h >= current || mapNow || !animate || reducedMotion.matches) { setMapHeight(h); sheetMapPending = false; }
+  else sheetMapPending = true;
+}
+sheetPanel.addEventListener('transitionend', e => {
+  if (e.target === sheetPanel && e.propertyName === 'transform' && sheetMapPending && sheetGeo) { sheetMapPending = false; setMapHeight(sheetMapHeight(sheet)); }
+});
+const sheetMode = () => sheet;
+function setSheet(mode, { mapNow = true } = {}) {
+  if (!isMobile.matches || mode === sheet) return;
+  applySheet(mode, { mapNow });
 }
 const expandSheet = () => setSheet('half');
-// champs de saisie : volet en plein écran au focus (mobile seulement)
+// champs de saisie : volet en plein écran au focus
 const SHEET_FULL_FIELDS = '#route-from, #route-to, #stop-search';
-sheetPanel.addEventListener('focusin', e => { if (isMobile.matches && e.target.matches(SHEET_FULL_FIELDS)) setSheet('full'); });
+sheetPanel.addEventListener('focusin', e => { if (e.target.matches(SHEET_FULL_FIELDS)) setSheet('full'); });
 
+placeTabs();
+measureSheet();
+isMobile.addEventListener('change', () => { placeTabs(); measureSheet(); });
+window.addEventListener('resize', () => requestAnimationFrame(measureSheet));   // rotation, clavier Android…
+document.fonts?.ready.then(measureSheet);   // hauteur des onglets une fois la police chargée
+
+// glissement : le volet suit le doigt ; au lâcher, il va à la position la plus proche de l'endroit
+// où l'élan l'aurait emmené (un geste rapide passe à la position suivante)
 let sheetDrag = null, sheetSkipClick = false;
 sheetHandle.addEventListener('pointerdown', e => {
-  if (!isMobile.matches || e.button > 0) return;
-  sheetDrag = { y: e.clientY, t: e.timeStamp, dy: 0, top: sheetPanel.getBoundingClientRect().top };
+  if (!sheetGeo || e.button > 0) return;
+  sheetDrag = { y0: e.clientY, base: sheetGeo[sheet], y: sheetGeo[sheet], lastY: e.clientY, lastT: e.timeStamp, v: 0, moved: false };
   sheetHandle.setPointerCapture(e.pointerId);
   sheetPanel.classList.add('dragging');
+  setMapHeight(sheetGeo.mapCollapsed);   // carte agrandie d'avance : rien n'est coupé pendant le glissement
 });
 sheetHandle.addEventListener('pointermove', e => {
   if (!sheetDrag) return;
-  const raw = e.clientY - sheetDrag.y, mode = sheetMode();
-  // plein écran : vers le bas seulement ; normal : dans les deux sens, jusqu'en haut de l'écran ;
-  // réduit : vers le haut, freiné (le volet est court)
-  sheetDrag.dy = mode === 'full' ? Math.max(0, raw)
-    : mode === 'half' ? Math.max(-(sheetDrag.top - 10), raw)
-    : -Math.min(80, Math.sqrt(Math.max(0, -raw)) * 6);
-  sheetPanel.style.transform = `translateY(${sheetDrag.dy}px)`;
+  const d = sheetDrag, max = sheetGeo.collapsed;
+  let y = d.base + e.clientY - d.y0;
+  if (Math.abs(e.clientY - d.y0) > 6) d.moved = true;
+  if (y < 0) y = -Math.sqrt(-y) * 3;                    // résistance au-delà des butées
+  else if (y > max) y = max + Math.sqrt(y - max) * 3;
+  const dt = e.timeStamp - d.lastT;
+  if (dt > 0) d.v = 0.7 * ((e.clientY - d.lastY) / dt) + 0.3 * d.v;   // px/ms, lissée
+  d.lastY = e.clientY; d.lastT = e.timeStamp; d.y = y;
+  sheetPanel.style.transform = `translateY(${y}px)`;
 });
-function endSheetDrag(e) {
+function endSheetDrag() {
   if (!sheetDrag) return;
-  const { dy, t } = sheetDrag, speed = dy / Math.max(1, e.timeStamp - t);   // px/ms, > 0 vers le bas
+  const d = sheetDrag;
   sheetDrag = null;
-  sheetPanel.classList.remove('dragging');
-  if (Math.abs(dy) < 6) { sheetPanel.style.transform = ''; return; }   // simple appui : géré par « click »
+  if (!d.moved) { applySheet(sheet, { mapNow: false }); return; }   // simple appui : géré par « click »
   sheetSkipClick = true;
-  const down = dy > 80 || speed > 0.5, up = dy < -80 || speed < -0.5;
-  const mode = sheetMode();
-  if (mode === 'full') setSheet(down ? 'half' : 'full');
-  else if (mode === 'half') setSheet(down ? 'collapsed' : up ? 'full' : 'half');
-  else setSheet(dy < -20 || speed < -0.3 ? 'half' : 'collapsed');
+  const aim = d.y + d.v * 220;
+  const target = ['full', 'half', 'collapsed'].reduce((a, b) => (Math.abs(sheetGeo[b] - aim) < Math.abs(sheetGeo[a] - aim) ? b : a));
+  applySheet(target, { mapNow: false });
 }
 sheetHandle.addEventListener('pointerup', endSheetDrag);
 sheetHandle.addEventListener('pointercancel', endSheetDrag);
 // toucher la poignée : réduit ⇄ normal, plein écran → normal
 sheetHandle.addEventListener('click', () => {
   if (sheetSkipClick) { sheetSkipClick = false; return; }
-  setSheet(sheetMode() === 'half' ? 'collapsed' : 'half');
+  setSheet(sheet === 'half' ? 'collapsed' : 'half', { mapNow: false });
 });
 // cercles des arrêts masqués en dessous du zoom de départ (12), quand on voit toute la région.
 // Simple classe CSS, pour ne pas toucher au sélecteur de calques ni au mode « ligne sélectionnée ».
@@ -175,7 +223,7 @@ function showTab(tab) {
 // Carte selon l'onglet :
 // - Itinéraire (et Réglages) : les calques choisis par l'utilisateur, sélecteur visible ; Itinéraire recentre sur le point bleu
 // - Lignes : tracés + arrêts, vue d'ensemble, sans vélos/autos ni sélecteur
-// - Vélos & autos : seulement les stations vélos/autos, sans bus, arrêts ni sélecteur
+// - Vélos & autos : seulement les stations vélos/autos, sans bus, arrêts ni sélecteur, vue d'ensemble
 const MODE_LAYERS = () => [layers.lines, layers.stations, layers.mobility, layers.vehicles, flexLayer];
 let userLayers = null;   // choix du sélecteur, mémorisés quand on quitte Itinéraire / Réglages
 function applyMapMode(tab) {
@@ -189,7 +237,7 @@ function applyMapMode(tab) {
     if (!userLayers) userLayers = new Set(MODE_LAYERS().filter(g => map.hasLayer(g)));
     const show = tab === 'lines' ? [layers.lines, layers.stations, layers.vehicles] : [layers.mobility];
     for (const g of MODE_LAYERS()) show.includes(g) ? map.addLayer(g) : map.removeLayer(g);
-    if (moved && tab === 'lines') map.setView([47.595, 7.54], 12);
+    if (moved) map.setView([47.595, 7.54], 12);   // Lignes, Vélos & autos : vue d'ensemble de la région
   }
   layerControl.getContainer().style.display = free ? '' : 'none';
 }
@@ -216,6 +264,7 @@ function renderLines() {
   $('#view-lines').innerHTML = `
     <input class="search" id="stop-search" type="search" placeholder="Rechercher un arrêt…" autocomplete="off">
     <ul class="list" id="stop-results"></ul>
+    <div id="line-favs"></div>
     ${group('bus', 'Bus')}
     ${group('car', 'Cars Fluo')}
     ${group('tram', 'Trams')}
@@ -229,6 +278,7 @@ function renderLines() {
     if (e.target.closest('[data-flex]')) openFlex();
     const s = e.target.closest('[data-station]'); if (s) openStation(s.dataset.station);
   });
+  drawLineFavs();
   $('#stop-search').addEventListener('input', e => {
     const q = e.target.value.trim().toLowerCase();
     const fold = t => (t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -254,6 +304,7 @@ function renderSettings() {
     return free.length ? `<optgroup label="${esc(g.group)}">${free.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</optgroup>` : '';
   }).join('');
   $('#view-settings').innerHTML = `
+    ${favSettingsHtml()}
     <h2>Mes abonnements</h2>
     <p class="meta">Indiquez vos abonnements : les prix des trajets en tiennent compte.</p>
     ${mine.length ? `<ul class="list pass-list">${mine.map(id => { const p = passById(id); return `
@@ -266,9 +317,13 @@ function renderSettings() {
     <h2>Affichage</h2>
     <label class="theme-switch"><span><span class="title">Mode sombre</span><span class="sub">Carte et interface sombres</span></span>
       <input type="checkbox" role="switch" class="switch" id="theme-toggle" ${isDark() ? 'checked' : ''}></label>
-    <h2>Crédits</h2>
-    <ul class="credits-list">${state.network.sources.map(s => `<li>${esc(s)}</li>`).join('')}</ul>`;
+    <h2>À propos</h2>
+    <ul class="list"><li><button class="row" id="open-credits">${gSvg('about-g')}
+      <span class="txt"><span class="title">À propos et crédits</span></span>
+      <span class="chev" aria-hidden="true">›</span></button></li></ul>`;
   const v = $('#view-settings');
+  v.querySelector('#open-credits').addEventListener('click', () => openCredits());
+  bindFavSettings(v);
   v.querySelector('#theme-toggle').addEventListener('change', e => setTheme(e.target.checked ? 'dark' : 'light'));
   v.querySelectorAll('[data-remove]').forEach(b => b.addEventListener('click', () => {
     savePasses(loadPasses().filter(id => id !== b.dataset.remove)); renderSettings(); refreshRoutePrices();
@@ -285,17 +340,73 @@ function renderSettings() {
   }
 }
 
+// ---------- page « À propos et crédits » (Réglages › À propos, ou bouton G de la carte) ----------
+const ext = (href, text) => `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(text)}</a>`;
+// « 2026 », puis « 2026–2027 »… les années suivantes
+const copyrightYears = () => { const y = new Date().getFullYear(); return y > 2026 ? `2026–${y}` : '2026'; };
+function openCredits() {
+  const updated = state.network.generatedAt ? new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeZone: 'Europe/Paris' }).format(new Date(state.network.generatedAt)) : null;
+  openDetail(`
+    <h3 class="about-title"><span class="about-name" aria-label="Grenzr">${gSvg('brand-g')}<span aria-hidden="true">renzr</span></span>
+      ${state.network.version ? `<span class="version-badge">v${esc(state.network.version)}</span>` : ''}</h3>
+    <p class="meta">Transports des Trois Frontières, vus du côté français</p>
+    <div class="about">
+      <p>Grenzr réunit les bus Distribus, les lignes qui passent la frontière vers Bâle et Weil am Rhein, les trams,
+        les trains, les vélos et l’autopartage autour de Saint-Louis. Application indépendante, non officielle :
+        en cas de doute, les horaires des exploitants font foi.</p>
+      ${updated ? `<p class="meta">Horaires mis à jour le ${esc(updated)} (mise à jour chaque semaine).</p>` : ''}
+
+      <h2>Horaires et lignes</h2>
+      <ul class="credits-list">${state.network.sources.map(s => `<li>${esc(s)}</li>`).join('')}</ul>
+
+      <h2>Temps réel</h2>
+      <ul class="credits-list">
+        <li>Distribus et Fluo 68 : flux GTFS-RT via ${ext('https://transport.data.gouv.fr', 'transport.data.gouv.fr')}</li>
+        <li>Tableaux des gares suisses : ${ext('https://transport.opendata.ch', 'transport.opendata.ch')}</li>
+        <li>Vélos et autopartage : ${ext('https://sharedmobility.ch', 'sharedmobility.ch')}, Fifteen, Citiz (GBFS)</li>
+      </ul>
+
+      <h2>Itinéraires et adresses</h2>
+      <ul class="credits-list">
+        <li>Calcul d’itinéraire et recherche d’adresses : ${ext('https://transitous.org', 'Transitous')} (MOTIS), service communautaire</li>
+      </ul>
+
+      <h2>Cartographie</h2>
+      <ul class="credits-list">
+        <li>Fond de carte : © Esri, HERE, Garmin (World Light / Dark Gray Canvas)</li>
+        <li>© ${ext('https://www.openstreetmap.org/copyright', 'contributeurs OpenStreetMap')} (ODbL)</li>
+      </ul>
+
+      <h2>Photos</h2>
+      <ul class="credits-list">${DISCOVER.map(d => `<li>${esc(d.name)} : ${ext(d.photo.page, d.photo.author)}, ${esc(d.photo.license)}, Wikimedia Commons</li>`).join('')}</ul>
+
+      <h2>Logiciels et polices</h2>
+      <ul class="credits-list">
+        <li>${ext('https://leafletjs.com', 'Leaflet')} (BSD-2-Clause)</li>
+        <li>Police ${ext('https://www.lexend.com', 'Lexend')} (SIL Open Font License)</li>
+        <li>Pictogrammes inspirés de ${ext('https://tabler.io/icons', 'Tabler Icons')} (MIT) et ${ext('https://lucide.dev', 'Lucide')} (ISC)</li>
+      </ul>
+
+      <h2>Vie privée</h2>
+      <p>Aucun compte. Vos favoris, abonnements et préférences d’affichage restent enregistrés sur votre appareil.</p>
+
+      <p class="about-copyright">© ${copyrightYears()} Marc Wabnitz · Tous droits réservés<br>
+        <span>Les données restent sous leurs licences respectives (voir ci-dessus).</span></p>
+    </div>`);
+}
+
 // ---------- détails ----------
 // back : { label, go } pour revenir à la fiche d'où l'on vient (arrêt, itinéraire) ; sinon retour à l'onglet
 // flèche retour dessinée (le caractère « ← » sort trop fin avec certaines polices, sur Android notamment)
 const BACK_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>';
-function openDetail(html, back = null) {
+function openDetail(html, back = null, fav = null) {
   expandSheet();   // avant les recadrages de la carte (fitBounds) qui suivent
   clearInterval(state.refreshTimer);
   for (const v of ['lines', 'route', 'mobility', 'settings']) $(`#view-${v}`).hidden = true;
   const d = $('#view-detail');
   d.hidden = false;
-  d.innerHTML = `<button class="back" id="back" aria-label="Retour${back?.label ? ` : ${esc(back.label)}` : ''}" title="Retour${back?.label ? ` : ${esc(back.label)}` : ''}">${BACK_ICON}</button>${html}`;
+  d.innerHTML = `<div class="detail-bar"><button class="back" id="back" aria-label="Retour${back?.label ? ` : ${esc(back.label)}` : ''}" title="Retour${back?.label ? ` : ${esc(back.label)}` : ''}">${BACK_ICON}</button>${fav ? starHtml(fav) : ''}</div>${html}`;
+  if (fav) bindStar(d, fav);
   d.scrollTop = 0;
   $('#back').addEventListener('click', () => (back ? back.go() : showTab(state.activeTab)));
   return d;
@@ -337,35 +448,43 @@ function openLine(id, dirIdx = 0, { keepView = false, back = null } = {}) {
       <li data-station-id="${esc(s.id)}"><button data-station="${esc(s.id)}" aria-label="${esc(s.name)}${s.commune ? `, ${esc(s.commune)}` : ''}">${esc(s.name)}
         <span class="transfers">${sortLineIds(s.lines.filter(x => x !== id)).map(miniBadge).join('')}</span></button></li>`;
     }).join('')}
-    </ol>`, back);
+    </ol>`, back, { type: 'line', id });
   d.querySelectorAll('[data-dir]').forEach(b => b.addEventListener('click', () => openLine(id, +b.dataset.dir, { back })));
   // un arrêt ouvert depuis la ligne revient à la ligne (dans le même sens, avec son propre retour)
   const toLine = { label: `Ligne ${l.label ?? l.code}`, go: () => openLine(id, dirIdx, { back }) };
-  d.querySelectorAll('[data-station]').forEach(b => b.addEventListener('click', () => openStation(b.dataset.station, { back: toLine })));
+  d.querySelectorAll('[data-station]').forEach(b => b.addEventListener('click', () => openStation(b.dataset.station, { back: toLine, line: id, dir: dirIdx })));
   layers.highlight.clearLayers();
   focusLine(true);
   setVehicleFocus({ type: 'line', id });   // les véhicules de cette ligne apparaissent sur la carte
   const shape = L.polyline(l.shapes[dirIdx] ?? l.shapes[0], { color: `#${l.color}`, weight: 8, opacity: 1 }).addTo(layers.highlight);
   // arrêts dessinés à la position du quai de cette ligne (la station fusionnée peut être à 100–200 m)
   dir.forEach((i, k) => L.circleMarker(l.stopPos?.[dirIdx]?.[k] ?? [stations[i].lat, stations[i].lon], { radius: 5, color: `#${l.color}`, weight: 3, fillColor: mapGround(), fillOpacity: 1 })
-    .bindTooltip(esc(stations[i].name)).on('click', () => openStation(stations[i].id, { back: toLine })).addTo(layers.highlight));
+    .bindTooltip(esc(stations[i].name)).on('click', () => openStation(stations[i].id, { back: toLine, line: id, dir: dirIdx })).addTo(layers.highlight));
   if (!keepView) map.fitBounds(shape.getBounds(), { padding: [30, 30] });
 }
 
-async function openStation(id, { back = null } = {}) {
+const depsUrl = (stationId, only) => `/api/departures?station=${encodeURIComponent(stationId)}`
+  + (only ? `&line=${encodeURIComponent(only.line)}${only.dir != null ? `&dir=${only.dir}` : ''}` : '');
+// Fiche arrêt. Les badges de ligne filtrent les départs (un toucher : cette ligne ; encore : toutes).
+// line, dir : filtre de départ, quand on vient de Lignes › ligne (cette ligne, dans ce sens).
+// L'étoile enregistre l'arrêt avec le filtre en cours (arrêt seul, arrêt + ligne, arrêt + ligne + sens).
+async function openStation(id, { back = null, line = null, dir = null } = {}) {
   const s = state.stationById.get(String(id));
+  let only = line ? { line, dir: dir ?? null } : null;   // dir null : les deux sens
+  const stIdx = state.network.stations.indexOf(s);
+  const stopFav = () => ({ type: 'stop', id: String(s.id), ...(only ? { line: only.line, ...(only.dir != null ? { dir: only.dir } : {}) } : {}) });
   const d = openDetail(`
     <h3>${esc(s.name)} ${flag(s.country)}</h3>
     ${s.commune ? `<p class="meta">${esc(s.commune)}</p>` : ''}
-    <p class="meta">${sortLineIds(s.lines).map(badge).join(' ')}</p>
+    <p class="meta line-filters" role="group" aria-label="Filtrer les départs par ligne">${sortLineIds(s.lines).map(l => `<button type="button" class="line-filter" data-filter="${esc(l.id)}" aria-pressed="false" title="Départs de la ligne ${esc(l.label ?? '')}">${badge(l)}</button>`).join('')}</p>
     <p class="route-shortcuts"><button data-route="from">Partir d’ici</button><button data-route="to">Y aller</button></p>
     <h2>Prochains départs</h2>
+    <p class="dep-filter dir-switch" hidden></p>
     <div id="deps"><p class="empty">Chargement…</p></div>
-    ${s.chBoard ? `<h2>${esc(s.chBoard.label)}</h2><div id="chdeps"><p class="empty">Chargement…</p></div>` : ''}`, back);
-  // une ligne ouverte depuis cet arrêt revient ici
-  const toStation = { label: s.name, go: () => openStation(s.id, { back }) };
+    ${s.chBoard ? `<h2>${esc(s.chBoard.label)}</h2><div id="chdeps"><p class="empty">Chargement…</p></div>` : ''}`, back, stopFav());
+  // une ligne ouverte depuis cet arrêt revient ici, avec le même filtre
+  const toStation = { label: s.name, go: () => openStation(s.id, { back, line: only?.line ?? null, dir: only?.dir ?? null }) };
   d.querySelectorAll('[data-route]').forEach(b => b.addEventListener('click', () => routeFromStation(s, b.dataset.route)));
-  d.querySelectorAll('.meta .badge').forEach((b, i) => { b.style.cursor = 'pointer'; b.addEventListener('click', () => openLine(sortLineIds(s.lines)[i].id, 0, { back: toStation })); });
   layers.highlight.clearLayers();
   focusLine(false);
   setVehicleFocus({ type: 'station', id: String(s.id) });   // les véhicules attendus à cet arrêt
@@ -383,9 +502,34 @@ async function openStation(id, { back = null } = {}) {
   });
   d.querySelector('#deps').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.target.closest('.dep[data-key]')?.click(); } });
 
+  // filtre : badges enfoncés, rappel du sens, étoile
+  const syncFilter = () => {
+    d.querySelectorAll('.line-filter').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.filter === only?.line)));
+    d.querySelector('.line-filters').classList.toggle('filtered', !!only);
+    // sens de la ligne choisie : pastilles « → Bâle » / « → Village-Neuf » (un toucher : ce sens ; encore : les deux).
+    // Seulement les sens qui partent de cet arrêt (pas ceux dont il est le terminus).
+    const bar = d.querySelector('.dep-filter');
+    const l = only && state.lineById.get(only.line);
+    const dirs = l ? l.directions.map((stops, i) => ({ i, k: stops.indexOf(stIdx) })).filter(x => x.k >= 0 && x.k < l.directions[x.i].length - 1).map(x => x.i) : [];
+    bar.hidden = dirs.length < 2;
+    bar.innerHTML = dirs.length < 2 ? '' : dirs.map(i => `<button type="button" data-dirf="${i}" aria-pressed="${only.dir === i}">${esc(favDirLabel({ line: only.line, dir: i }))}</button>`).join('');
+    bar.querySelectorAll('[data-dirf]').forEach(b => b.addEventListener('click', () => setFilter({ line: only.line, dir: only.dir === +b.dataset.dirf ? null : +b.dataset.dirf })));
+    const star = d.querySelector('.detail-bar .fav-star');
+    if (star) { star.outerHTML = starHtml(stopFav()); bindStar(d.querySelector('.detail-bar'), stopFav()); }
+  };
+  const setFilter = f => {
+    only = f;
+    syncFilter();
+    $('#deps').innerHTML = '<p class="empty">Chargement…</p>';
+    load();
+  };
+  d.querySelectorAll('.line-filter').forEach(b => b.addEventListener('click', () => setFilter(only?.line === b.dataset.filter ? null : { line: b.dataset.filter, dir: null })));
+  let loadSeq = 0;
   const load = async () => {
+    const my = ++loadSeq;
     try {
-      const r = await fetch(`/api/departures?station=${encodeURIComponent(s.id)}`).then(r => r.json());
+      const r = await fetch(depsUrl(s.id, only)).then(r => r.json());
+      if (my !== loadSeq) return;   // filtre changé entre-temps
       if ($('#deps')) $('#deps').innerHTML = (!r.departures.length ? '<p class="empty">Aucun départ prévu cette semaine.</p>'
         : r.departures.map(depRow).join(''))
         + ((r.later || !r.departures.length) ? flexHint(s) : '')
@@ -402,6 +546,7 @@ async function openStation(id, { back = null } = {}) {
       } catch { $('#chdeps') && ($('#chdeps').innerHTML = '<p class="empty">Tableau indisponible.</p>'); }
     }
   };
+  syncFilter();
   await load();
   state.refreshTimer = setInterval(load, 30_000);
 }
@@ -662,11 +807,12 @@ async function loadVehicles() {
 // ---------- position de l'usager (« Autour de moi ») ----------
 // Pas de bouton : la page demande la position dès l'ouverture, affiche un point bleu et centre la carte dessus.
 // Un clic sur le point liste les arrêts les plus proches.
+// Hors de la zone couverte : pas de point ni de position de repli ; on arrête de suivre l'usager et un message
+// s'affiche en haut de la carte. Le bouton « cible » permet de réessayer.
 const REGION = L.latLngBounds([47.40, 7.10], [47.85, 7.95]);   // même cadre que la carte
-// En développement (localhost), une position hors de la région ou refusée est remplacée par la gare de
-// Saint-Louis, pour pouvoir tester depuis n'importe où. Jamais en production.
+// Tests en local uniquement : ?geo=lat,lon simule une position (ex. Madrid : ?geo=40.4168,-3.7038)
 const IS_DEV = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-const DEV_POSITION = { lat: 47.590486, lon: 7.556284, label: 'Gare de Saint-Louis' };
+const DEV_GEO = IS_DEV ? new URLSearchParams(location.search).get('geo') : null;
 const NEARBY_RADIUS = 800;   // mètres
 
 const userHalo = L.circle([0, 0], { radius: 1, color: '#1a73e8', weight: 1, opacity: .35, fillColor: '#1a73e8', fillOpacity: .1, interactive: false });
@@ -677,8 +823,8 @@ const userDot = L.marker([0, 0], {
 state.user = null;
 let userCentered = false;
 
-function placeUser(lat, lon, accuracy, simulated = null) {
-  state.user = { lat, lon, simulated };
+function placeUser(lat, lon, accuracy) {
+  state.user = { lat, lon };
   syncLocate();
   if (state.route && !state.route.from) {
     state.route.from = myPlace();
@@ -687,25 +833,69 @@ function placeUser(lat, lon, accuracy, simulated = null) {
     if (state.route.to) search();
   }
   locateControl.getContainer().querySelector('.locate-btn').classList.remove('pending');
-  userDot.setLatLng([lat, lon]).setTooltipContent(simulated
-    ? `Position simulée : ${esc(simulated)}<br><small>développement : position réelle hors de la zone ou refusée</small>`
-    : 'Vous êtes ici<br><small>cliquez pour les arrêts proches</small>');
-  userHalo.setLatLng([lat, lon]).setRadius(simulated ? 0 : Math.min(accuracy ?? 0, 2000));
+  userDot.setLatLng([lat, lon]).setTooltipContent('Vous êtes ici<br><small>cliquez pour les arrêts proches</small>');
+  userHalo.setLatLng([lat, lon]).setRadius(Math.min(accuracy ?? 0, 2000));
   if (!map.hasLayer(userDot)) { userHalo.addTo(map); userDot.addTo(map); }
   if (!userCentered) { userCentered = true; map.setView([lat, lon], 16); }
 }
+function removeUser() {
+  state.user = null;
+  userCentered = false;
+  map.removeLayer(userDot); map.removeLayer(userHalo);
+  syncLocate();
+  locateControl.getContainer().querySelector('.locate-btn').classList.remove('pending');
+}
+let geoWatch = null;
+function stopGeolocation() {
+  if (geoWatch !== null) navigator.geolocation.clearWatch(geoWatch);
+  geoWatch = null;
+}
 function onPosition({ coords }) {
-  if (REGION.contains([coords.latitude, coords.longitude])) return placeUser(coords.latitude, coords.longitude, coords.accuracy);
-  if (IS_DEV) return placeUser(DEV_POSITION.lat, DEV_POSITION.lon, 0, DEV_POSITION.label);
-  // hors de la région en production : pas de point (la carte ne peut de toute façon pas y aller)
+  if (REGION.contains([coords.latitude, coords.longitude])) { hideMapToast(); return placeUser(coords.latitude, coords.longitude, coords.accuracy); }
+  stopGeolocation();
+  removeUser();
+  showMapToast('Vous êtes en dehors de la zone couverte par Grenzr.');
 }
 function onPositionError(err) {
   console.info('Géolocalisation indisponible :', err.message);
-  if (IS_DEV && !state.user) placeUser(DEV_POSITION.lat, DEV_POSITION.lon, 0, DEV_POSITION.label);
+  locateControl.getContainer().querySelector('.locate-btn').classList.remove('pending');
 }
 function startGeolocation() {
+  if (DEV_GEO) {   // test en local
+    const [lat, lon] = DEV_GEO.split(',').map(Number);
+    return setTimeout(() => onPosition({ coords: { latitude: lat, longitude: lon, accuracy: 20 } }), 300);
+  }
   if (!navigator.geolocation) return onPositionError({ message: 'non prise en charge' });
-  navigator.geolocation.watchPosition(onPosition, onPositionError, { enableHighAccuracy: true, maximumAge: 30_000, timeout: 20_000 });
+  stopGeolocation();
+  geoWatch = navigator.geolocation.watchPosition(onPosition, onPositionError, { enableHighAccuracy: true, maximumAge: 30_000, timeout: 20_000 });
+}
+
+// Message en haut de la carte (position hors zone…), refermable, disparaît seul après 4 s
+let mapToastTimer = null;
+function showMapToast(text) {
+  let el = map.getContainer().querySelector('.map-toast');
+  if (!el) {
+    el = L.DomUtil.create('div', 'map-toast', map.getContainer());
+    el.setAttribute('role', 'status');
+    el.innerHTML = `${gSvg('map-toast-g')}<span class="map-toast-text"></span>
+      <button type="button" class="map-toast-close" aria-label="Fermer le message">×</button>`;
+    L.DomEvent.disableClickPropagation(el);
+    el.querySelector('.map-toast-close').addEventListener('click', hideMapToast);
+  }
+  el.querySelector('.map-toast-text').textContent = text;
+  el.classList.remove('leaving');
+  el.hidden = false;
+  clearTimeout(mapToastTimer);
+  mapToastTimer = setTimeout(hideMapToast, 4_000);
+}
+// fermeture en fondu (0,4 s, voir .map-toast.leaving), puis masqué ; immédiate si les animations sont réduites
+function hideMapToast() {
+  clearTimeout(mapToastTimer);
+  const el = map.getContainer().querySelector('.map-toast');
+  if (!el || el.hidden) return;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { el.hidden = true; return; }
+  el.classList.add('leaving');
+  mapToastTimer = setTimeout(() => { el.hidden = true; el.classList.remove('leaving'); }, 400);
 }
 
 // Bouton « cible » sous le zoom : recentre la carte sur le point bleu
@@ -725,8 +915,7 @@ const LocateControl = L.Control.extend({
     return bar;
   },
 });
-// Crédits du fond repliés derrière un bouton ⓘ (en bas à droite, sous la cible) : un clic les affiche.
-// On garde le contrôle d'attribution de Leaflet (mis à jour selon les calques) et on le range dans ce bouton.
+// Bouton G (en bas à droite, sous la cible) : ouvre la page « À propos et crédits ».
 const CreditsControl = L.Control.extend({
   options: { position: 'bottomright' },
   onAdd(m) {
@@ -735,12 +924,10 @@ const CreditsControl = L.Control.extend({
     const bar = L.DomUtil.create('div', 'leaflet-bar', box);
     const btn = L.DomUtil.create('a', 'map-credits-btn', bar);
     btn.href = '#'; btn.role = 'button'; btn.innerHTML = gSvg('credits-g'); btn.title = 'À propos de Grenzr et crédits';
-    btn.setAttribute('aria-label', 'À propos de Grenzr et crédits'); btn.setAttribute('aria-expanded', 'false');
-    box.appendChild(m.attributionControl.getContainer());
-    const toggle = open => { box.classList.toggle('open', open); btn.setAttribute('aria-expanded', String(open)); };
+    btn.setAttribute('aria-label', 'À propos de Grenzr et crédits');
+    box.appendChild(m.attributionControl.getContainer());   // gardé (masqué) : le fond est crédité sur la page À propos
     L.DomEvent.disableClickPropagation(box);
-    L.DomEvent.on(btn, 'click', e => { L.DomEvent.preventDefault(e); toggle(!box.classList.contains('open')); });
-    m.on('click movestart', () => toggle(false));
+    L.DomEvent.on(btn, 'click', e => { L.DomEvent.preventDefault(e); openCredits(); });
     return box;
   },
 });
@@ -759,7 +946,7 @@ function openNearby() {
   const fmt = d => (d < 1000 ? `${Math.round(d / 10) * 10} m` : `${(d / 1000).toFixed(1)} km`);
   const d = openDetail(`
     <h3>Autour de moi</h3>
-    <p class="meta">${state.user.simulated ? `Position simulée : ${esc(state.user.simulated)}` : 'D’après votre position'}
+    <p class="meta">D’après votre position
       ${near.length ? ` · arrêts à moins de ${NEARBY_RADIUS} m` : ' · aucun arrêt à moins de 800 m'}</p>
     <ul class="list">${list.map(({ s, d }) => `
       <li><button class="row" data-station="${esc(s.id)}">
@@ -824,12 +1011,24 @@ function renderRoute() {
     const items = [];
     if (myPlace() && (!q || fold('ma position').includes(fold(q)))) items.push(myPlace());
     const words = fold(q).split(/\s+/).filter(Boolean);
+    const match = s => words.every(w => fold(`${s.name} ${s.commune}`).includes(w));
+    // arrêts favoris en tête (tous quand le champ est vide), marqués d'une étoile
+    const favStops = favStations();
+    items.push(...favStops.filter(match).slice(0, 5).map(s => ({ ...stationPlace(s), fav: true })));
+    // lieux pratiques (gare, aéroport…) : tous quand le champ est vide, sinon ceux qui correspondent
+    const taken = new Set(favStops.map(s => String(s.id)));
+    const practical = PRACTICAL.filter(d => !d.stationId || !taken.has(String(d.stationId)))
+      .filter(d => words.every(w => fold(`${d.name} ${d.sub}`).includes(w)))
+      .slice(0, words.length ? 3 : PRACTICAL.length)
+      .map(d => ({ ...destPlace(d), sub: d.sub, icon: d.icon ?? 'stop' }));
+    items.push(...practical);
+    practical.forEach(p => p.stationId && taken.add(p.stationId));
     if (words.length) items.push(...state.network.stations
-      .filter(s => s.lines.length && words.every(w => fold(`${s.name} ${s.commune}`).includes(w)))
+      .filter(s => s.lines.length && match(s) && !taken.has(String(s.id)))
       .slice(0, 5).map(stationPlace));
     const draw = list => {
       suggest.innerHTML = list.map((p, i) => `<li><button type="button" data-i="${i}">
-        <span class="sg-ico ${p.kind}">${p.kind === 'me' ? '◉' : p.kind === 'stop' ? '●' : '⌂'}</span>
+        <span class="sg-ico ${p.fav ? 'fav' : p.icon ? 'practical' : p.kind}">${p.fav ? '★' : p.icon ? `<svg viewBox="0 0 24 24" aria-hidden="true">${DEST_ICONS[p.icon] ?? DEST_ICONS.stop}</svg>` : p.kind === 'me' ? '◉' : p.kind === 'stop' ? '●' : '⌂'}</span>
         <span>${esc(p.name)}${p.sub ? `<small>${esc(p.sub)}</small>` : ''}</span></button></li>`).join('');
       suggest.hidden = !list.length;
       suggest.querySelectorAll('[data-i]').forEach(b => b.addEventListener('mousedown', e => { e.preventDefault(); choose(field, list[+b.dataset.i]); }));
@@ -921,7 +1120,9 @@ function drawRouteResults() {
   if (r.error) { box.innerHTML = `<p class="note">Calcul d’itinéraire indisponible (${esc(r.error)}). Réessayez dans un instant.</p>`; return; }
   if (!d) { box.innerHTML = '<p class="empty">Recherche…</p>'; return; }
   const its = d.itineraries;
-  box.innerHTML = (its.length ? its.map((it, i) => {
+  const trip = tripFav();
+  box.innerHTML = (trip ? `<div class="trip-bar"><span>${esc(r.from.name)} → ${esc(r.to.name)}</span>${starHtml(trip)}</div>` : '')
+    + (its.length ? its.map((it, i) => {
     const legs = realLegs(it.legs), first = legs.find(l => l.mode !== 'walk');
     return `<button class="route-card" data-i="${i}">
       <span class="rc-head"><strong>${dayLabel(new Date(it.start))}${timeFmt.format(new Date(it.start))} → ${timeFmt.format(new Date(it.end))}</strong>
@@ -939,11 +1140,13 @@ function drawRouteResults() {
     b.addEventListener('mouseenter', () => drawItinerary(its[+b.dataset.i], false));
   });
   box.querySelector('.route-more')?.addEventListener('click', () => search(d.later));
+  if (trip) bindStar(box, trip);
   focusLine(its.length > 0);   // seul l'itinéraire sur la carte ; les calques reviennent en quittant l'onglet
   if (its[0]) drawItinerary(its[0], true);
 }
 
-// Destinations proposées tant qu'aucune arrivée n'est choisie : « Pratique » puis « À découvrir » (photos)
+// Destinations proposées tant qu'aucune arrivée n'est choisie : favoris puis « À découvrir » (photos) ;
+// les lieux pratiques (gare, aéroport…) sont proposés dans les suggestions des champs De / À
 const DEST_ICONS = {
   train: '<path d="M7 3h10a2 2 0 0 1 2 2v9a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V5a2 2 0 0 1 2-2zM5 10h14M8 21l2-4M16 21l-2-4"/><circle cx="8.5" cy="13.5" r=".8"/><circle cx="15.5" cy="13.5" r=".8"/>',
   plane: '<path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/>',   // pictogramme Lucide (ISC)
@@ -959,12 +1162,7 @@ const destPlace = d => {
 };
 function drawDestinations(box) {
   box.innerHTML = `
-    <h2>Pratique</h2>
-    <div class="dest-grid">${PRACTICAL.map((d, i) => `
-      <button class="dest-card" data-practical="${i}">
-        <svg class="dest-ico" viewBox="0 0 24 24" aria-hidden="true">${DEST_ICONS[d.icon] ?? DEST_ICONS.stop}</svg>
-        <span><strong>${esc(d.name)}</strong><small>${esc(d.sub)}</small></span>
-      </button>`).join('')}</div>
+    ${routeFavsHtml()}
     <h2 class="discover-head">À découvrir
       <button type="button" class="photo-credits-btn" title="Crédits photo" aria-label="Crédits photo" aria-expanded="false" aria-controls="photo-credits">ⓘ</button></h2>
     <div class="discover-grid">${DISCOVER.map((d, i) => `
@@ -981,7 +1179,7 @@ function drawDestinations(box) {
   };
   const creditsBtn = box.querySelector('.photo-credits-btn'), credits = box.querySelector('#photo-credits');
   creditsBtn.addEventListener('click', () => { credits.hidden = !credits.hidden; creditsBtn.setAttribute('aria-expanded', String(!credits.hidden)); });
-  box.querySelectorAll('[data-practical]').forEach(b => b.addEventListener('click', () => go(PRACTICAL[+b.dataset.practical])));
+  bindRouteFavs(box);
   box.querySelectorAll('[data-discover]').forEach(b => b.addEventListener('click', () => go(DISCOVER[+b.dataset.discover])));
 }
 
@@ -1039,13 +1237,186 @@ function openItinerary(it) {
     ${it.fare?.buy?.length ? `<p class="route-buy"><a class="buy-btn" href="${DISTRIBUS_SHOP}" target="_blank" rel="noopener">Acheter ↗</a>
       <small>sur la boutique Distribus, titre « ${it.fare.buy.map(esc).join(' » + « ')} »</small></p>` : ''}
     <ol class="route-steps">${steps}</ol>
-    <p class="meta">Horaires théoriques sauf mention d’un retard. Itinéraires : Transitous (MOTIS).</p>`);
+    <p class="meta">Horaires théoriques sauf mention d’un retard. Itinéraires : Transitous (MOTIS).</p>`, null, tripFav());
   const toItinerary = { label: 'Itinéraire', go: () => openItinerary(it) };
   d.querySelectorAll('[data-station]').forEach(b => b.addEventListener('click', () => openStation(b.dataset.station, { back: toItinerary })));
   d.querySelectorAll('[data-line]').forEach(b => b.addEventListener('click', () => openLine(b.dataset.line, 0, { back: toItinerary })));
   focusLine(true);
   setVehicleFocus(null);
   drawItinerary(it, true);
+}
+
+// ---------- favoris (arrêts, lignes, trajets) ----------
+// On ajoute avec l'étoile des fiches et des résultats d'itinéraire ; on renomme, réordonne et supprime
+// seulement dans Réglages : une étoile déjà pleine ne retire rien, elle renvoie vers Réglages.
+const svgIco = (d, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+const STAR_PATH = 'M12 3.6l2.6 5.3 5.8.85-4.2 4.1 1 5.8L12 16.9l-5.2 2.75 1-5.8-4.2-4.1 5.8-.85z';
+const FAV_ICONS = {
+  up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6', edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4', remove: 'M6 6l12 12M18 6L6 18',
+  trip: 'M3 19a2 2 0 1 0 4 0a2 2 0 0 0 -4 0M19 7a2 2 0 1 0 0 -4a2 2 0 0 0 0 4zM11 19h5.5a3.5 3.5 0 0 0 0 -7h-8a3.5 3.5 0 0 1 0 -7h4.5',
+  stop: 'M12 21v-9M9.5 7.5h5M9 3h6a2 2 0 0 1 2 2v5a2 2 0 0 1 -2 2h-6a2 2 0 0 1 -2 -2v-5a2 2 0 0 1 2 -2z',
+  swap: 'M7 4l-3 3 3 3M4 7h16M17 20l3-3-3-3M20 17H4',
+};
+const starHtml = f => {
+  const on = isFav(f);
+  return `<button type="button" class="fav-star" aria-pressed="${on}" aria-label="${on ? 'Dans vos favoris' : 'Ajouter aux favoris'}" title="${on ? 'Dans vos favoris' : 'Ajouter aux favoris'}">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="${STAR_PATH}"/></svg></button>`;
+};
+function bindStar(root, f) {
+  const btn = root.querySelector('.fav-star'); if (!btn) return;
+  btn.addEventListener('click', () => {
+    if (!addFav(f)) return showMapToast('Déjà dans vos favoris. Modifiez-les dans Réglages.');
+    btn.outerHTML = starHtml(f);
+    bindStar(root, f);
+    refreshFavViews();
+    showMapToast('Ajouté aux favoris');
+  });
+}
+// trajet en cours, s'il peut être enregistré (départ et arrivée nommés, pas « Ma position »)
+function tripFav() {
+  const r = state.route, from = tripPlace(r?.from), to = tripPlace(r?.to);
+  return from && to ? { type: 'trip', from, to } : null;
+}
+// favoris encore valides : un arrêt ou une ligne disparus du réseau sont masqués (pas supprimés)
+// arrêt favori, éventuellement lié à une ligne (line) : valide tant que la ligne dessert encore l'arrêt
+const favStation = f => { const s = state.stationById.get(String(f.id)); return s?.lines.length && (!f.line || (s.lines.includes(f.line) && (f.dir == null || state.lineById.get(f.line)?.directions[f.dir]))) ? s : null; };
+const tripOk = f => [f.from, f.to].every(p => !p.stationId || state.stationById.has(String(p.stationId)));
+const validFav = f => (f.type === 'stop' ? !!favStation(f) : f.type === 'line' ? state.lineById.has(f.id) : f.type === 'trip' ? tripOk(f) : false);
+const favList = type => loadFavs().filter(f => (!type || f.type === type) && validFav(f));
+const favStations = () => [...new Set(favList('stop').map(favStation))];   // un arrêt peut être favori seul et avec une ligne
+const favDefaultName = f => (f.type === 'stop' ? favStation(f).name : f.type === 'line' ? state.lineById.get(f.id).name : `${f.from.name} → ${f.to.name}`);
+// seuls les trajets se renomment : un arrêt garde son nom officiel
+const favName = f => (f.type === 'trip' && f.name) || favDefaultName(f);
+// présentation commune (onglet Itinéraire et Réglages) : picto à gauche, nom, puis sous-titre (HTML).
+// Arrêt + ligne : petit badge de la ligne devant le sens (« 604 → Saint-Louis ») ou la commune.
+const favSubHtml = f => {
+  if (f.type === 'trip') return f.name ? esc(`${f.from.name} → ${f.to.name}`) : '';
+  if (f.type === 'line') return '';
+  const s = favStation(f), l = f.line && state.lineById.get(f.line);
+  const text = esc(f.line && f.dir != null ? favDirLabel(f) : s.commune ?? '');
+  return l ? `<span class="badge mini ${l.mode}" style="background:#${l.color};color:#${l.textColor}">${labelHtml(l.label)}</span> ${text}` : text;
+};
+const favLead = f => (f.type === 'line' ? badge(state.lineById.get(f.id)) : svgIco(f.type === 'trip' ? FAV_ICONS.trip : FAV_ICONS.stop, 'fav-ico'));
+const favDirLabel = f => {
+  const l = f.line && state.lineById.get(f.line), d = l?.directions[f.dir];
+  return d ? `→ ${l.dirLabels?.[f.dir] ?? state.network.stations[d.at(-1)].name}` : '';
+};
+
+function refreshFavViews() {
+  drawLineFavs();
+  if (state.activeTab === 'route' && !state.route.to) drawRouteResults();
+  if (state.activeTab === 'settings' && !$('#view-settings').hidden) renderSettings();
+}
+
+// onglet Lignes : groupe « Favoris » en premier (la ligne reste aussi dans son groupe)
+function drawLineFavs() {
+  const box = $('#line-favs'); if (!box) return;
+  const lines = favList('line').map(f => state.lineById.get(f.id));
+  box.innerHTML = lines.length ? `<h2>Favoris</h2><ul class="list">${lines.map(l => `
+    <li><button class="row" data-line="${esc(l.id)}">${badge(l)}
+      <span class="txt"><span class="title">${esc(l.name)}</span></span></button></li>`).join('')}</ul>` : '';
+}
+
+// onglet Itinéraire : « Mes trajets » (cartes, avec retour ⇄) et « Mes arrêts » (avec leurs prochains départs)
+function routeFavsHtml() {
+  const trips = favList('trip'), stops = favList('stop');
+  if (!trips.length && !stops.length && !favList('line').length)
+    return '<p class="fav-hint">Touchez ☆ sur un arrêt, une ligne ou un itinéraire pour le retrouver ici.</p>';
+  if (!trips.length && !stops.length) return '';
+  return `${trips.length ? `<h2>Mes trajets</h2>
+    <div class="fav-trips">${trips.map(f => `
+      <div class="fav-trip">
+        <button class="dest-card" data-ftrip="${esc(favKey(f))}">${svgIco(FAV_ICONS.trip, 'dest-ico')}
+          <span><strong>${esc(favName(f))}</strong>${f.name ? `<small>${esc(f.from.name)} → ${esc(f.to.name)}</small>` : ''}</span></button>
+        <button class="fav-rev" data-frev="${esc(favKey(f))}" aria-label="Trajet retour" title="Trajet retour">${svgIco(FAV_ICONS.swap)}</button>
+      </div>`).join('')}</div>` : ''}
+    ${stops.length ? `<h2>Mes arrêts</h2>
+    <div class="fav-stops">${stops.map(f => { const s = favStation(f); return `
+      <div class="fav-stop">
+        <button class="fav-stop-head" data-fstop="${esc(s.id)}"${f.line ? ` data-fline="${esc(f.line)}" data-fdir="${f.dir ?? ''}"` : ''}>${svgIco(FAV_ICONS.stop)}
+          <span class="txt"><span class="title">${esc(favName(f))}</span><span class="sub">${favSubHtml(f)}</span></span></button>
+        <div class="fav-deps" data-deps="${esc(s.id)}"${f.line ? ` data-line-only="${esc(f.line)}"` : ''}${f.line && f.dir != null ? ` data-dir-only="${f.dir}"` : ''}><p class="empty">Chargement…</p></div>
+      </div>`; }).join('')}</div>` : ''}`;
+}
+function bindRouteFavs(box) {
+  const byKey = new Map(favList('trip').map(f => [favKey(f), f]));
+  const launch = (from, to) => { Object.assign(state.route, { from, to, data: null }); renderRoute(); expandSheet(); };
+  box.querySelectorAll('[data-ftrip]').forEach(b => b.addEventListener('click', () => { const f = byKey.get(b.dataset.ftrip); launch(f.from, f.to); }));
+  box.querySelectorAll('[data-frev]').forEach(b => b.addEventListener('click', () => { const f = byKey.get(b.dataset.frev); launch(f.to, f.from); }));
+  box.querySelectorAll('[data-fstop]').forEach(b => b.addEventListener('click', () => openStation(b.dataset.fstop, b.dataset.fline ? { line: b.dataset.fline, dir: b.dataset.fdir === '' ? null : +b.dataset.fdir } : {})));
+  box.querySelectorAll('[data-deps]').forEach(async el => {
+    el.addEventListener('click', e => {
+      const row = e.target.closest('.dep[data-key]'); if (!row) return;
+      const [lineId, dir] = row.dataset.key.split('|');
+      openLine(lineId, +dir);
+    });
+    try {
+      // arrêt enregistré avec une ligne : seulement les départs de cette ligne, dans le sens choisi
+      const { lineOnly, dirOnly } = el.dataset;
+      const r = await fetch(depsUrl(el.dataset.deps, lineOnly ? { line: lineOnly, dir: dirOnly } : null)).then(x => x.json());
+      const deps = r.departures ?? [];
+      el.innerHTML = deps.length ? deps.slice(0, 3).map(depRow).join('') : '<p class="empty">Aucun départ prévu.</p>';
+    } catch { el.innerHTML = '<p class="empty">Départs indisponibles.</p>'; }
+  });
+}
+
+// Réglages : seul endroit où l'on renomme, déplace et supprime les favoris
+function favSettingsHtml() {
+  const btn = (act, key, label, ico, off = false) => `<button type="button" class="fav-act" data-act="${act}" data-key="${esc(key)}" aria-label="${label}" title="${label}"${off ? ' disabled' : ''}>${svgIco(ico)}</button>`;
+  // trois groupes comme dans l'app ; monter / descendre à l'intérieur d'un groupe
+  const group = (type, title) => {
+    const favs = favList(type);
+    return favs.length ? `<h3 class="fav-group">${title}</h3>
+      <ul class="list fav-manage">${favs.map((f, i) => { const k = favKey(f), sub = favSubHtml(f); return `
+        <li class="pass" data-key="${esc(k)}">${favLead(f)}
+          <span class="txt"><span class="title">${esc(favName(f))}</span>${sub ? `<span class="sub">${sub}</span>` : ''}</span>
+          <span class="fav-acts">
+            ${btn('up', k, 'Monter', FAV_ICONS.up, i === 0)}
+            ${btn('down', k, 'Descendre', FAV_ICONS.down, i === favs.length - 1)}
+            ${type === 'trip' ? btn('edit', k, 'Renommer', FAV_ICONS.edit) : ''}
+            ${btn('remove', k, 'Supprimer', FAV_ICONS.remove)}
+          </span></li>`; }).join('')}</ul>` : '';
+  };
+  const any = favList().length;
+  return `<h2>Mes favoris</h2>
+    ${any ? `${group('trip', 'Mes trajets')}${group('stop', 'Mes arrêts')}${group('line', 'Mes lignes')}`
+      : '<p class="pass-empty">Aucun favori. Touchez ☆ sur un arrêt, une ligne ou un itinéraire pour l’ajouter.</p>'}`;
+}
+function bindFavSettings(v) {
+  const update = fn => { saveFavs(fn(loadFavs())); refreshFavViews(); };
+  v.querySelectorAll('.fav-act').forEach(b => b.addEventListener('click', () => {
+    const key = b.dataset.key;
+    if (b.dataset.act === 'remove') return update(list => list.filter(f => favKey(f) !== key));
+    if (b.dataset.act === 'edit') return renameFav(b.closest('li'), key);
+    // monter / descendre : échange avec le voisin visible du même groupe (les favoris masqués gardent leur place)
+    update(list => {
+      const type = list.find(f => favKey(f) === key)?.type;
+      const vis = list.map((f, i) => (f.type === type && validFav(f) ? i : -1)).filter(i => i >= 0);
+      const at = vis.findIndex(i => favKey(list[i]) === key), to = at + (b.dataset.act === 'up' ? -1 : 1);
+      if (at < 0 || to < 0 || to >= vis.length) return list;
+      const out = [...list];
+      [out[vis[at]], out[vis[to]]] = [out[vis[to]], out[vis[at]]];
+      return out;
+    });
+  }));
+  function renameFav(li, key) {
+    const f = loadFavs().find(x => favKey(x) === key);
+    const title = li.querySelector('.title');
+    const input = document.createElement('input');
+    input.className = 'fav-rename'; input.type = 'text'; input.maxLength = 40;
+    input.value = favName(f); input.placeholder = favDefaultName(f);
+    input.setAttribute('aria-label', 'Nouveau nom');
+    title.replaceWith(input);
+    input.focus(); input.select();
+    let done = false;
+    const save = keep => {
+      if (done) return; done = true;
+      const name = input.value.trim();
+      update(list => list.map(x => (favKey(x) !== key || !keep ? x : { ...x, name: name && name !== favDefaultName(x) ? name : undefined })));
+    };
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); save(true); } if (e.key === 'Escape') save(false); });
+    input.addEventListener('blur', () => save(true));
+  }
 }
 
 // depuis la fiche d'un arrêt : « Partir d'ici » / « Y aller »

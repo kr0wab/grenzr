@@ -67,7 +67,9 @@ async function api(req, res, url) {
   if (p === '/api/departures') {
     const idx = stationIndex(url.searchParams.get('station'));
     if (idx < 0) return json(res, 404, { error: 'Arrêt inconnu' });
-    return json(res, 200, await departures(idx));
+    const lineId = url.searchParams.get('line') || null;
+    const dir = url.searchParams.has('dir') ? Number(url.searchParams.get('dir')) : null;
+    return json(res, 200, await departures(idx, { lineId, dir: Number.isInteger(dir) ? dir : null }));
   }
   if (p === '/api/route') {
     const ll = /^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/;

@@ -7,6 +7,8 @@ const TZ = 'Europe/Paris';
 const { transit_realtime: RT } = GtfsRt;
 
 const network = JSON.parse(readFileSync(new URL('../data/network.json', import.meta.url)));
+// version de l'app (package.json), affichée sur la page « À propos »
+network.version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).version;
 const timetable = JSON.parse(readFileSync(new URL('../data/timetable.json', import.meta.url)));
 for (const l of network.lines) {
   const n = LINE_NAMES[l.label ?? l.code];
@@ -116,13 +118,16 @@ function tripDirection(ti) {
   return best.dir;
 }
 
-export async function departures(stationIdx, { limit = 12, horizonMin = 180, now = new Date() } = {}) {
+// lineId / dir (facultatifs) : seulement les départs de cette ligne, dans ce sens (fiche ouverte depuis une ligne, favori)
+export async function departures(stationIdx, { limit = 12, horizonMin = 180, now = new Date(), lineId = null, dir = null } = {}) {
   const nowSec = Math.floor(now.getTime() / 1000);
   const rt = await realtime();
   const collect = (days, from, to) => {
     const out = [];
     for (const [ti, pos] of byStation[stationIdx] ?? []) {
       const trip = timetable.trips[ti];
+      if (lineId && lineById.get(trip.line)?.id !== lineId) continue;
+      if (dir != null && tripDirection(ti) !== dir) continue;
       for (const day of days) {
         const sched = day.start + trip.stops[pos][1];
         if (sched < from || sched > to) continue;

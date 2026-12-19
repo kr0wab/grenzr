@@ -58,7 +58,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .brand p { margin: 3px 0 0; color: var(--muted); font-size: .84rem; }
 
 .tabs { display: flex; gap: 4px; margin: 6px 16px 8px; padding: 4px; background: var(--bg); border-radius: 14px; }
-.tabs button { flex: 1; white-space: nowrap; background: none; border: 0; padding: 9px 6px; border-radius: 10px; color: var(--muted); font-weight: 600; font-size: .86rem; }
+.tabs button { flex: 1; white-space: nowrap; background: none; border: 0; padding: 7px 4px 6px; display: flex; flex-direction: column; align-items: center; gap: 3px; border-radius: 10px; color: var(--muted); font-weight: 600; font-size: .76rem; line-height: 1.1; }
+.tabs button svg { flex: none; display: block; width: 20px; height: 20px; }
 .tabs button:hover { color: var(--ink); }
 .tabs button[aria-selected="true"] { color: var(--accent-ink); background: var(--accent); }
 
@@ -88,6 +89,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
   background: var(--chip); border: 0; border-radius: 12px; color: var(--ink); line-height: 1; }
 .back svg { display: block; }
 .back:hover { background: var(--line-hi); }
+.detail-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.fav-star { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; padding: 0;
+  border: 0; border-radius: 12px; background: var(--chip); color: var(--muted); cursor: pointer; }
+.fav-star svg { display: block; }
+.fav-star:hover { color: var(--ink); }
+.fav-star[aria-pressed="true"] { color: var(--accent-text); }
 .detail h3 { margin: 16px 0 6px; font-family: var(--display); font-weight: 700; font-size: 1.35rem; letter-spacing: -0.01em; line-height: 1.2; }
 .meta { color: var(--muted); font-size: .82rem; margin: 0 0 12px; }
 .note { background: rgba(255,180,84,.1); border: 1px solid rgba(255,180,84,.3); color: #FFD9A8; font-size: .82rem; padding: 12px 14px; border-radius: 12px; margin: 14px 0; }
@@ -155,30 +162,86 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .leaflet-tooltip-left::before { border-left-color: var(--surface); }
 .leaflet-tooltip-right::before { border-right-color: var(--surface); }
 
+/* ---------- favoris ---------- */
+.trip-bar { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-size: .86rem; font-weight: 600; color: var(--muted); }
+.trip-bar span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trip-bar .fav-star { width: 36px; height: 36px; }
+.fav-hint { margin: 4px 0 0; font-size: .8rem; color: var(--muted); }
+.fav-trips { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.fav-trip { display: flex; gap: 8px; }
+.fav-trip .dest-card { flex: 1; min-width: 0; }
+.fav-trip .dest-card strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fav-rev { flex: none; width: 48px; border: 0; border-radius: 14px; background: var(--card); color: var(--muted); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.fav-rev:hover { background: var(--card-hi); color: var(--ink); }
+.fav-stops { display: flex; flex-direction: column; gap: 8px; }
+.fav-stop { background: var(--card); border-radius: 14px; padding: 4px 6px 8px; }
+.fav-stop-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 8px; border: 0; background: none; text-align: left; color: var(--ink); border-radius: 10px; cursor: pointer; }
+.fav-stop-head:hover { background: var(--card-hi); }
+.fav-stop-head svg { flex: none; color: var(--accent-text); }
+.fav-stop-head .txt { flex: 1; min-width: 0; }
+.fav-stop-head .title { display: block; font-size: .92rem; font-weight: 700; }
+.fav-stop-head .sub { display: block; font-size: .76rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fav-deps { padding: 0 6px; }
+.fav-deps .empty { margin: 4px 2px; font-size: .8rem; }
+.sg-ico.fav { color: var(--accent-text); }
+/* groupe Favoris de l'onglet Lignes : même écart sous la recherche qu'entre les autres groupes (pas l'écart réduit d'un premier titre) */
+#line-favs h2 { margin-top: 28px; }
+.dep-filter { margin: -4px 0 12px; }
+.dep-filter[hidden] { display: none; }
+.line-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.line-filter { padding: 0; border: 0; background: none; cursor: pointer; line-height: 0; outline: none; }
+.line-filter .badge { transition: opacity .15s; }
+.line-filters.filtered .line-filter[aria-pressed="false"] .badge { opacity: .3; }
+/* anneau posé sur le badge lui-même : il suit sa forme (pilule, ou coins carrés des trains) */
+.line-filter[aria-pressed="true"] .badge { outline: 2px solid var(--ink); outline-offset: 2px; }
+.line-filter:focus-visible .badge { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.sg-ico.practical svg { display: block; width: 18px; height: 18px; fill: none; stroke: var(--accent-text); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.fav-manage { margin-bottom: 10px; }
+.fav-group { margin: 14px 0 8px; font-size: .78rem; font-weight: 700; color: var(--muted); text-transform: none; letter-spacing: 0; }
+.fav-manage .pass { gap: 10px; padding: 8px 8px 8px 14px; align-items: flex-start; }
+/* picto et actions alignés sur la ligne du nom */
+.fav-manage .pass > .fav-ico, .fav-manage .pass > .badge { margin-top: 6px; }
+.fav-manage .txt { padding: 6px 0 2px; }
+.fav-manage .fav-acts { align-self: flex-start; }
+.fav-manage .title { line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fav-manage .sub, .fav-stop-head .sub { display: flex; align-items: center; gap: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fav-manage .sub .badge.mini, .fav-stop-head .sub .badge.mini { flex: none; }
+.fav-ico { flex: none; color: var(--accent-text); }
+.fav-acts { flex: none; display: flex; gap: 2px; }
+.fav-act { width: 32px; height: 32px; border: 0; border-radius: 9px; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; }
+.fav-act:hover:not(:disabled) { background: var(--chip); color: var(--ink); }
+.fav-act[data-act="remove"]:hover { color: var(--warm); }
+.fav-act:disabled { opacity: .25; cursor: default; }
+.fav-rename { width: 100%; font: inherit; font-size: .92rem; font-weight: 700; padding: 5px 8px; border: 0; border-radius: 8px; background: var(--chip); color: var(--ink); }
+
 @media (max-width: 760px) {
-  /* carte plein écran, panneau en « bottom sheet » arrondi par-dessus */
-  .app { display: block; position: relative; }
-  #map { position: absolute; left: 0; right: 0; top: 0; height: 46dvh; }
-  .panel { position: absolute; left: 0; right: 0; bottom: 0; top: calc(46dvh - 26px); border-right: 0;
-    border-radius: 26px 26px 0 0; box-shadow: 0 -10px 30px rgba(0,0,0,.45); }
-  .panel { transition: transform .28s cubic-bezier(.2, .8, .2, 1); }
+  /* carte en fond, panneau en « bottom sheet » arrondi par-dessus, onglets fixes en bas.
+     Le volet a une taille fixe (du haut de l'écran jusqu'aux onglets) et ne bouge que par translateY
+     (positions calculées par app.js dans --sheet-y) : le glissement ne recalcule aucune mise en page. */
+  .app { display: block; position: relative; overflow: hidden; overflow: clip; }   /* clip : pas de défilement du conteneur, même par le focus clavier */
+  #map { position: absolute; left: 0; right: 0; top: 0; height: var(--map-h, 46dvh); }
+  .panel { position: absolute; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 10px); bottom: var(--dock-h, 84px);
+    border-right: 0; border-radius: 26px 26px 0 0; box-shadow: 0 -10px 30px rgba(0,0,0,.45);
+    transform: translateY(var(--sheet-y, 40dvh)); will-change: transform;
+    transition: transform .34s cubic-bezier(.22, .9, .25, 1); }
+  /* fond prolongé sous le volet : rien ne se découvre quand on le tire au-delà du plein écran */
+  .panel::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 100vh; background: var(--surface); }
   .panel.dragging { transition: none; }
   /* poignée : barre de 40 × 4 px dans une zone de prise de 24 px de haut, glissable (touch-action: none) */
   .sheet-handle { display: block; flex: none; width: 100%; height: 24px; margin: 0; padding: 0; border: 0; background: none;
     border-radius: 26px 26px 0 0; touch-action: none; cursor: grab; }
   .sheet-handle::before { content: ''; display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--line-hi); margin: 10px auto 0; }
   .panel.dragging .sheet-handle { cursor: grabbing; }
-  /* volet réduit : seulement la poignée et les onglets ; la carte prend le reste de l'écran */
-  .sheet-collapsed .panel { top: auto; }
-  .sheet-collapsed .view { display: none; }
-  .sheet-collapsed #map { height: calc(100dvh - var(--peek, 100px) + 26px); }
-  /* volet plein écran (saisie d'un itinéraire ou d'un arrêt) : la carte reste derrière */
-  .sheet-full .panel { top: calc(env(safe-area-inset-top) + 10px); }
   .brand { display: none; }
-  /* onglets en barre flottante arrondie, en bas de l'écran */
-  .tabs { order: 10; flex: none; margin: 6px 12px calc(12px + env(safe-area-inset-bottom)); padding: 5px; gap: 2px; border-radius: 20px; box-shadow: 0 -2px 16px rgba(0,0,0,.3); }
-  .tabs button { padding: 12px 2px; border-radius: 15px; font-size: .8rem; white-space: nowrap; }
-  .view { padding-bottom: 8px; }
+  /* bas du contenu atteignable au défilement quand le bas du volet est sous les onglets */
+  .view { padding-bottom: calc(8px + var(--sheet-pad, 0px)); overscroll-behavior: contain; }
+  .sheet-collapsed .view { visibility: hidden; }
+  /* onglets en barre flottante arrondie, sur un support fixe en bas de l'écran (sortis du volet par app.js) */
+  .tabs-dock { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; background: var(--surface);
+    padding: 6px 12px calc(12px + env(safe-area-inset-bottom)); }
+  .tabs { margin: 0; padding: 5px; gap: 2px; border-radius: 20px; box-shadow: 0 -2px 16px rgba(0,0,0,.3); }
+  .tabs button { padding: 8px 2px 7px; border-radius: 15px; font-size: .72rem; white-space: nowrap; }
+  .tabs button svg { width: 22px; height: 22px; }
   /* les contrôles de la carte restent au-dessus du panneau */
   .leaflet-bottom { bottom: 26px; }
 }
@@ -369,6 +432,18 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pass-add-btn { flex: none; border: 0; border-radius: 14px; padding: 0 16px; background: var(--accent); color: var(--accent-ink); font-weight: 800; }
 .pass-add-btn:disabled { opacity: .4; cursor: default; }
 .credits-list { margin: 0; padding-left: 1.1em; font-size: .75rem; line-height: 1.7; color: var(--muted); }
+.credits-list a, .about a { color: var(--accent-text); }
+.about p { font-size: .86rem; line-height: 1.55; margin: 8px 0; }
+.about h2 { margin-top: 22px; }
+.about .credits-list { font-size: .8rem; }
+.about-g { flex: none; width: 20px; height: 21px; color: var(--accent-text); }
+/* titre comme le logo du bureau : G de l'isotype + « renzr » en 800 ; badge de version à droite */
+.about-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.about-name { font-weight: 800; font-size: 1.6rem; letter-spacing: -0.02em; color: var(--accent-text); }
+.about-copyright { margin: 26px 0 8px !important; padding-top: 14px; border-top: 1px solid var(--line); font-size: .8rem !important; font-weight: 600; color: var(--ink); }
+.about-copyright span { font-weight: 400; color: var(--muted); }
+.version-badge { flex: none; padding: 3px 9px; border-radius: 999px; background: var(--chip); color: var(--muted); font-family: var(--sans, inherit); font-size: .72rem; font-weight: 700; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.row .chev { flex: none; color: var(--muted); font-size: 1.2rem; line-height: 1; }
 /* liste des arrêts : séparateur au changement de commune */
 .stops .commune-sep { display: flex; align-items: center; gap: 8px; margin: 18px 0 6px; padding-left: 8px; font-size: .72rem; font-weight: 700;
   letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
@@ -406,3 +481,17 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .route-steps .step.walk .gz-border { margin: 6px 0 0; }
 .route-steps .step.border { margin: 0 0 10px; }
 .route-steps .step.border .gz-border { margin: 0; }
+
+/* message en haut de la carte (position hors de la zone couverte…) */
+.map-toast { position: absolute; z-index: 1000; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px; width: max-content; max-width: min(440px, calc(100% - 96px));
+  padding: 9px 8px 9px 12px; border-radius: 14px; background: rgba(31,27,24,.96); color: var(--ink);
+  font-size: 13px; line-height: 1.35; box-shadow: 0 6px 20px rgba(0,0,0,.45); animation: toast-in .25s ease-out; }
+.map-toast[hidden] { display: none; }
+.map-toast.leaving { opacity: 0; transform: translate(-50%, -6px); transition: opacity .4s ease, transform .4s ease; pointer-events: none; }
+.map-toast-g { flex: none; width: 15px; height: 16px; color: var(--accent-text); }
+.map-toast-close { flex: none; width: 28px; height: 28px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 18px; line-height: 1; }
+.map-toast-close:hover { background: var(--chip); color: var(--ink); }
+:root[data-theme="light"] .map-toast { background: rgba(255,255,255,.97); box-shadow: 0 4px 16px rgba(19,33,44,.18); }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, -8px); } }
+@media (prefers-reduced-motion: reduce) { .map-toast { animation: none; } }

@@ -1,0 +1,13 @@
+# Fichiers envoyés à Cloud Build par `gcloud run deploy --source .`
+# (ce fichier remplace .gitignore : data/timetable.json, ignoré par git, DOIT être envoyé)
+.gcloudignore
+.git
+.claude
+.env
+.env.*
+node_modules/
+data/cache/
+design/
+concepts/
+*.md
+public/maquette-*

@@ -1,0 +1,27 @@
+<svg width="683" height="719" viewBox="0 0 683 719" fill="none" xmlns="http://www.w3.org/2000/svg">
+<!-- Isotype Grenzr : G dont la barre est un pont.
+     Couleurs : bleu France #000091 (charte du gouvernement français), rouge suisse #FF0000 (Confédération),
+     or allemand #FFCC00 (Bundesregierung). -->
+<mask id="mask0_597_31" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="0" y="0" width="683" height="719">
+<path d="M366 719C313.333 719 264.667 710 220 692C175.333 673.333 136.333 647.667 103 615C70.3333 582.333 45 544.333 27 501C9 457 0 409.333 0 358C0 307.333 9 260.333 27 217C45.6667 173 71.6667 135 105 103C138.333 70.3334 177.333 45 222 27C267.333 9 316 0 368 0C404.667 0 440 5.00002 474 15C508 25 538.667 39 566 57C593.333 75 616 95.3334 634 118L552 204C533.333 186 514 171 494 159C474.667 147 454.333 137.667 433 131C411.667 124.333 389.667 121 367 121C333.667 121 302.667 127 274 139C246 151 221.333 167.667 200 189C179.333 210.333 163 235.333 151 264C139 292.667 133 324 133 358C133 390.667 139 421.667 151 451C163.667 480.333 181 506 203 528C225 550 250.333 567.333 279 580C308.333 592 339.333 598 372 598C396.667 598 419.667 594.333 441 587C462.333 579.667 481.333 569.667 498 557C514.667 543.667 527.333 528.333 536 511C545.333 493.667 550 475 550 455V389H238.5C238.5 389 352.5 314 463.5 314C574.5 314 682 389 682 389C682.667 397 683 404 683 410C683 456 675 498 659 536C643 573.333 620.333 605.667 591 633C562.333 660.333 528.667 681.667 490 697C452 711.667 410.667 719 366 719Z" fill="black"/>
+</mask>
+<g mask="url(#mask0_597_31)">
+<path d="M-2 0H732V393H-2V0Z" fill="url(#paint0_radial_597_31)"/>
+<rect x="-2" y="387" width="367" height="332" fill="url(#paint1_radial_597_31)"/>
+<path d="M365 393H549H732V719H365V393Z" fill="url(#paint2_radial_597_31)"/>
+</g>
+<defs>
+<radialGradient id="paint0_radial_597_31" cx="0" cy="0" r="1" gradientTransform="matrix(472.483 -157.953 253.764 937.182 96.5166 392.453)" gradientUnits="userSpaceOnUse">
+<stop offset="0.149038" stop-color="#000091"/>
+<stop offset="1" stop-color="#FFCC00"/>
+</radialGradient>
+<radialGradient id="paint1_radial_597_31" cx="0" cy="0" r="1" gradientTransform="matrix(166.028 302.448 -334.332 156.474 97.5168 386.538)" gradientUnits="userSpaceOnUse">
+<stop offset="0.149038" stop-color="#000091"/>
+<stop offset="1" stop-color="#FF0000"/>
+</radialGradient>
+<radialGradient id="paint2_radial_597_31" cx="0" cy="0" r="1" gradientTransform="matrix(-308.937 334.501 -376.515 -285.836 674 384.5)" gradientUnits="userSpaceOnUse">
+<stop offset="0.15" stop-color="#FFCC00"/>
+<stop offset="1" stop-color="#FF0000"/>
+</radialGradient>
+</defs>
+</svg>

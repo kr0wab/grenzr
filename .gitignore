@@ -1,0 +1,15 @@
+node_modules/
+.DS_Store
+
+# secrets et réglages locaux
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+
+# généré par `npm run build-data` (refait par Cloud Build à chaque déploiement)
+data/timetable.json
+data/cache/
+
+# cache de Firebase CLI
+.firebase/

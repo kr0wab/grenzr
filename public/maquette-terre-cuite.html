@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maquette – Grenzr en terre cuite</title>
+<style>
+  body { margin: 0; padding: 24px; background: #555E66; font: 14px/1.4 Lexend, system-ui, sans-serif; color: #fff; }
+  h1 { margin: 0 0 4px; font-size: 20px; }
+  p { margin: 0 0 18px; color: #D9DEE2; }
+  .row { display: flex; flex-wrap: wrap; gap: 28px; }
+  figure { margin: 0; }
+  figcaption { margin-bottom: 8px; font-weight: 600; }
+  iframe { width: 390px; height: 844px; border: 0; border-radius: 28px; background: #000; box-shadow: 0 10px 30px #0006; }
+  h2 { margin: 36px 0 10px; font-size: 17px; }
+  .desk { width: 768px; height: 480px; overflow: hidden; border-radius: 14px; box-shadow: 0 10px 30px #0006; background: #000; }
+  .desk iframe { width: 1280px; height: 800px; border-radius: 0; box-shadow: none; transform: scale(.6); transform-origin: 0 0; }
+  .switcher { display: inline-flex; margin-right: 10px; gap: 4px; padding: 4px; border-radius: 999px; background: #0003; margin: 0 0 18px; }
+  .switcher button { border: 0; border-radius: 999px; padding: 7px 14px; font: 600 13px Lexend, system-ui, sans-serif; background: none; color: #fff; cursor: pointer; }
+  .switcher button[aria-pressed="true"] { background: #AA4430; }
+  .icons { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-end; }
+  .home { width: 390px; padding: 26px 22px; border-radius: 28px; background: linear-gradient(160deg,#6B4A3A,#2D3440 60%,#1C2230); display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px 10px; box-shadow: 0 10px 30px #0006; }
+  .home div { text-align: center; font-size: 11px; color: #fff; }
+  .home img, .home i { display: block; width: 62px; height: 62px; margin: 0 auto 5px; border-radius: 14px; }
+  .home i { background: #ffffff22; }
+  .big img { width: 180px; height: 180px; border-radius: 40px; box-shadow: 0 10px 30px #0006; }
+  .tab { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 10px 10px 0 0; background: #F1F4F6; color: #13212C; font-size: 12px; }
+  .tab img { width: 16px; height: 16px; border-radius: 3px; }
+  .sw { display: inline-flex; align-items: center; gap: 6px; margin-right: 14px; }
+  .sw i { width: 18px; height: 18px; border-radius: 5px; display: inline-block; }
+</style>
+</head>
+<body>
+<h1>Grenzr – accent terre cuite</h1>
+<p>
+  <span class="sw"><i style="background:#AA4430"></i>#AA4430 boutons, pastilles actives</span>
+  <span class="sw"><i style="background:#D57C57"></i>#D57C57 texte d'accent, pictos et repères sur fond sombre</span>
+  — maquette seulement : l'app elle-même n'est pas modifiée.
+</p>
+<div class="switcher" role="group" aria-label="Fond du mode sombre">
+  <button type="button" data-ground="warm" aria-pressed="true">Sombre gris chaud</button>
+  <button type="button" data-ground="navy" aria-pressed="false">Sombre bleu nuit (actuel)</button>
+</div>
+<div class="switcher" role="group" aria-label="Sépia de la carte sombre">
+  <button type="button" data-sepia="0" aria-pressed="false">Carte neutre</button>
+  <button type="button" data-sepia=".1" aria-pressed="true">Sépia léger</button>
+  <button type="button" data-sepia=".28" aria-pressed="false">Sépia fort (avant)</button>
+</div>
+<div class="row">
+  <figure><figcaption>Mode sombre</figcaption><iframe data-theme="dark"></iframe></figure>
+  <figure><figcaption>Mode clair</figcaption><iframe data-theme="light"></iframe></figure>
+</div>
+<h2>Icône d'app et favicon</h2>
+<div class="icons">
+  <figure class="big"><figcaption>Icône (sombre)</figcaption><img src="/maquette-grenzr-icon.svg" alt=""></figure>
+  <figure class="big"><figcaption>Variante claire</figcaption><img src="/maquette-grenzr-icon-clair.svg" alt=""></figure>
+  <figure><figcaption>Sur l'écran d'accueil</figcaption><div class="home">
+    <div><i></i>Météo</div><div><i></i>CFF</div><div><img src="/maquette-grenzr-icon.svg" alt="">Grenzr</div><div><i></i>Plans</div>
+    <div><i></i>Photos</div><div><i></i>DB Navigator</div><div><i></i>Notes</div><div><i></i>Réglages</div></div></figure>
+  <figure><figcaption>Favicon (16 px)</figcaption><span class="tab"><img src="/maquette-grenzr-icon.svg" alt="">Grenzr – Transports des Tr…</span></figure>
+</div>
+<h2>Bureau (1280 × 800, affiché à 60 %)</h2>
+<div class="row">
+  <figure><figcaption>Mode sombre</figcaption><div class="desk"><iframe data-theme="dark"></iframe></div></figure>
+  <figure><figcaption>Mode clair</figcaption><div class="desk"><iframe data-theme="light"></iframe></div></figure>
+</div>
+<script>
+// Surcharge des couleurs d'accent injectée dans l'app (même origine), sans toucher à style.css
+const CSS = `
+:root, :root[data-theme="dark"] {
+  --accent: #AA4430; --accent-ink: #FFFFFF; --accent-text: #D57C57; --ok: #D57C57;
+}
+:root[data-theme="light"] {
+  --accent: #AA4430; --accent-ink: #FFFFFF; --accent-text: #AA4430; --ok: #AA4430;
+}
+:root[data-theme="dark"] .dest-ico { stroke: var(--accent-text); }
+:root[data-theme="dark"] .locate-control.has-position .locate-btn svg { stroke: var(--accent-text); }
+:root[data-theme="dark"] .locate-control.has-position .locate-btn svg .dot { fill: var(--accent-text); }
+.gz-border { display: flex; align-items: center; gap: 7px; margin: 8px 0 8px -32px; padding: 5px 10px 5px 6px; width: max-content;
+  border-radius: 999px; background: var(--chip); color: var(--accent-text); font-size: .76rem; font-weight: 600; }
+.gz-border img { width: 15px; height: 15px; padding: 3px; box-sizing: content-box; border-radius: 50%; background: var(--surface); }
+.step.walk .gz-border { margin: 6px 0 0; }
+.map-credits-btn.gz { display: grid !important; place-items: center; }
+.map-credits-btn.gz img { width: 15px; height: 15px; }
+.flex-status.on { background: rgba(213,124,87,.18) !important; }
+.leaflet-overlay-pane path[stroke="#4FD1C5"] { stroke: #D57C57; fill: #D57C57; }
+:root[data-theme="light"] .leaflet-overlay-pane path[stroke="#4FD1C5"] { stroke: #AA4430; fill: #AA4430; }
+`;
+// Le fond de carte est choisi au chargement d'après tf.theme (partagé par les iframes) :
+// on charge donc les vues une par une avec le bon thème, puis on remet la valeur d'origine.
+// Variante « gris chaud » du mode sombre : anthracite légèrement brun, accordé au grès
+const WARM = `
+:root[data-theme="dark"] {
+  --bg: #171412; --surface: #1F1B18; --card: #26211D; --card-hi: #2E2823; --chip: #352E28;
+  --ink: #F2ECE6; --muted: #B3A69A; --line: #2F2924; --line-hi: #43392F;
+}
+:root[data-theme="dark"] #map, :root[data-theme="dark"] .leaflet-container { background: #171412 !important; }
+:root[data-theme="dark"] .leaflet-tile-pane { filter: sepia(var(--map-sepia, .1)) saturate(var(--map-sat, 1.04)) brightness(.98); }
+:root[data-theme="dark"] .vehicle-panel, :root[data-theme="dark"] .map-credits .leaflet-control-attribution { background: rgba(31,27,24,.95) !important; }
+:root[data-theme="dark"] .route-pin { border-color: #171412; }
+:root[data-theme="dark"] .leaflet-overlay-pane path[stroke="#0D1B26"] { stroke: #171412; }
+`;
+// --- isotype dans l'app : bouton ⓘ → G, et marqueur de passage de frontière dans le détail d'un trajet
+const PAYS = { CH: 'Suisse', DE: 'Allemagne', FR: 'France' };
+function decorate(f) {
+  const w = f.contentWindow, d = f.contentDocument;
+  const gSrc = '/maquette-grenzr-g' + (f.dataset.theme === 'light' ? '-fonce' : '') + '.svg';
+  const btn = d.querySelector('.map-credits-btn');
+  if (btn) {
+    btn.classList.add('gz'); btn.innerHTML = `<img src="${gSrc}" alt="">`;
+    btn.title = 'À propos de Grenzr et crédits'; btn.setAttribute('aria-label', 'À propos de Grenzr et crédits');
+  }
+  // on garde les trajets reçus de /api/route pour connaître le pays de chaque arrêt
+  const legs = [];
+  const orig = w.fetch.bind(w);
+  w.fetch = async (...a) => {
+    const r = await orig(...a);
+    if (String(a[0]).startsWith('/api/route')) r.clone().json().then(j => (j.itineraries ?? j.results ?? []).forEach(it => legs.push(...(it.legs ?? [])))).catch(() => {});
+    return r;
+  };
+  const mark = (from, to) => `<div class="gz-border"><img src="${gSrc}" alt="">Frontière · entrée en ${PAYS[to] ?? to}</div>`;
+  new w.MutationObserver(() => {
+    d.querySelectorAll('.route-steps:not([data-gz])').forEach(ol => {
+      ol.dataset.gz = '1';
+      ol.querySelectorAll('.step').forEach(li => {
+        if (li.classList.contains('ride')) {
+          const names = [...li.querySelectorAll('.st-stop')].map(e => e.textContent.trim());
+          const l = legs.find(l => l.mode !== 'walk' && l.from?.name === names[0] && l.to?.name === names[1]);
+          if (l && l.from.country && l.to.country && l.from.country !== l.to.country)
+            li.querySelector('.st-line').insertAdjacentHTML('afterend', mark(l.from.country, l.to.country));
+        } else {
+          const dest = li.querySelector('small')?.textContent.replace(/^jusqu.\s*/, '').trim();
+          const l = legs.find(l => l.mode === 'walk' && l.to?.name === dest && l.from?.country && l.to?.country && l.from.country !== l.to.country);
+          if (l) li.querySelector('span').insertAdjacentHTML('beforeend', mark(l.from.country, l.to.country));
+        }
+      });
+    });
+  }).observe(d.body, { childList: true, subtree: true });
+}
+let sepia = '.1';
+function applySepia(f) {
+  const r = f.contentDocument?.documentElement; if (!r) return;
+  r.style.setProperty('--map-sepia', sepia);
+  r.style.setProperty('--map-sat', sepia === '0' ? '1' : String(1 + Number(sepia) * .4));
+}
+document.querySelectorAll('[data-sepia]').forEach(b => b.addEventListener('click', () => {
+  sepia = b.dataset.sepia;
+  document.querySelectorAll('[data-sepia]').forEach(x => x.setAttribute('aria-pressed', x === b));
+  document.querySelectorAll('iframe').forEach(applySepia);
+}));
+function setGround(g) {
+  document.querySelectorAll('[data-ground]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ground === g));
+  document.querySelectorAll('iframe').forEach(f => { const st = f.contentDocument?.getElementById('gres-warm'); if (st) st.disabled = g !== 'warm'; });
+}
+document.querySelectorAll('[data-ground]').forEach(b => b.addEventListener('click', () => setGround(b.dataset.ground)));
+(async () => {
+  let saved = null; try { saved = localStorage.getItem('tf.theme'); } catch {}
+  for (const f of document.querySelectorAll('iframe')) {
+    try { localStorage.setItem('tf.theme', f.dataset.theme); } catch {}
+    await new Promise(ok => {
+      f.addEventListener('load', () => {
+        const d = f.contentDocument;
+        d.documentElement.dataset.theme = f.dataset.theme;
+        const st = d.createElement('style'); st.textContent = CSS; d.head.appendChild(st);
+        const w = d.createElement('style'); w.id = 'gres-warm'; w.textContent = WARM; d.head.appendChild(w);
+        if (f.closest('.desk')) {   // version bureau : l'isotype remplace le G du titre
+          const h = d.querySelector('.brand h1');
+          if (h && h.textContent.trim().startsWith('G')) {
+            h.style.fontWeight = '500';   // graisse de Lexend qui a l'épaisseur du trait du G
+            h.innerHTML = '<img src="/maquette-grenzr-g' + (f.dataset.theme === 'light' ? '-fonce' : '') + '.svg" alt="G" style="height:.74em;width:auto;vertical-align:-.01em;margin-right:.03em">' + h.textContent.trim().slice(1);
+          }
+        }
+        applySepia(f);
+        decorate(f);
+        w.disabled = document.querySelector('[data-ground][aria-pressed="true"]').dataset.ground !== 'warm';
+        setTimeout(ok, 300);
+      }, { once: true });
+      f.src = '/';
+    });
+  }
+  try { saved === null ? localStorage.removeItem('tf.theme') : localStorage.setItem('tf.theme', saved); } catch {}
+})();
+</script>
+</body>
+</html>

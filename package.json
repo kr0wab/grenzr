@@ -1,0 +1,16 @@
+{
+  "name": "grenzr",
+  "version": "1.0.0",
+  "scripts": {
+    "build-data": "node scripts/build-data.mjs",
+    "start": "node --env-file-if-exists=.env server/server.mjs",
+    "dev": "node --watch --env-file-if-exists=.env server/server.mjs"
+  },
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "fflate": "^0.8.2",
+    "gtfs-realtime-bindings": "^1.1.1",
+    "leaflet": "^1.9.4"
+  }
+}

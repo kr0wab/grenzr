@@ -1,0 +1,75 @@
+{
+  "source": {
+    "storageSource": {
+      "bucket": "grenzr-build",
+      "object": "source.tgz"
+    }
+  },
+  "serviceAccount": "projects/grenzr/serviceAccounts/grenzr-data@grenzr.iam.gserviceaccount.com",
+  "options": {
+    "logging": "CLOUD_LOGGING_ONLY"
+  },
+  "timeout": "3600s",
+  "steps": [
+    {
+      "id": "cache-in",
+      "name": "gcr.io/google.com/cloudsdktool/cloud-sdk:slim",
+      "entrypoint": "bash",
+      "args": [
+        "-c",
+        "mkdir -p data/cache && gcloud storage rsync -r gs://grenzr-build/cache data/cache || true"
+      ]
+    },
+    {
+      "id": "build-data",
+      "name": "node:26",
+      "entrypoint": "bash",
+      "args": [
+        "-c",
+        "set -e; command -v unzip >/dev/null || (apt-get update -qq && apt-get install -y -qq unzip); npm ci --no-audit --no-fund; npm run build-data; test $$(stat -c %s data/timetable.json) -gt 1000000"
+      ]
+    },
+    {
+      "id": "cache-out",
+      "name": "gcr.io/google.com/cloudsdktool/cloud-sdk:slim",
+      "entrypoint": "bash",
+      "args": [
+        "-c",
+        "gcloud storage rsync -r -x '^tmp/' data/cache gs://grenzr-build/cache"
+      ]
+    },
+    {
+      "id": "image",
+      "name": "gcr.io/cloud-builders/docker",
+      "args": [
+        "build",
+        "-t",
+        "europe-west9-docker.pkg.dev/grenzr/cloud-run-source-deploy/grenzr:data-$BUILD_ID",
+        "."
+      ]
+    },
+    {
+      "id": "push",
+      "name": "gcr.io/cloud-builders/docker",
+      "args": [
+        "push",
+        "europe-west9-docker.pkg.dev/grenzr/cloud-run-source-deploy/grenzr:data-$BUILD_ID"
+      ]
+    },
+    {
+      "id": "deploy",
+      "name": "gcr.io/google.com/cloudsdktool/cloud-sdk:slim",
+      "entrypoint": "gcloud",
+      "args": [
+        "run",
+        "deploy",
+        "grenzr",
+        "--image",
+        "europe-west9-docker.pkg.dev/grenzr/cloud-run-source-deploy/grenzr:data-$BUILD_ID",
+        "--region",
+        "europe-west9",
+        "--quiet"
+      ]
+    }
+  ]
+}

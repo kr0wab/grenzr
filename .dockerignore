@@ -1,0 +1,11 @@
+.git
+.claude
+.env
+.env.*
+node_modules
+data/cache
+design
+concepts
+scripts
+*.md
+public/maquette-*

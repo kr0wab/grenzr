@@ -1,0 +1,113 @@
+// Serveur HTTP minimal : fichiers statiques + API JSON.
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { SOURCES, STATION_EXTRAS } from './config.mjs';
+import { departures, stationIndex, network } from './departures.mjs';
+import { mobility } from './mobility.mjs';
+import { vehicles } from './vehicles.mjs';
+import { distriflex } from './distriflex.mjs';
+import { route, geocode } from './route.mjs';
+import { PASS_COVER } from './fares.mjs';
+
+const PORT = Number(process.env.PORT ?? 3000);
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const STATIC = [
+  ['/vendor/leaflet/', join(ROOT, 'node_modules/leaflet/dist/')],
+  ['/', join(ROOT, 'public/')],
+];
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' };
+
+const json = (res, status, body) => {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(body));
+};
+
+// Tableaux suisses autorisés (gare de Saint-Louis, EuroAirport)
+const CH_BOARDS = new Set(Object.values(STATION_EXTRAS).map(e => e.chBoard?.id).filter(Boolean));
+const chCache = new Map();
+async function chBoard(id) {
+  const hit = chCache.get(id);
+  if (hit && Date.now() - hit.at < 60_000) return hit.data;
+  const res = await fetch(`${SOURCES.chStationboard}?id=${encodeURIComponent(id)}&limit=12`, { signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) throw new Error(`transport.opendata.ch → HTTP ${res.status}`);
+  const raw = await res.json();
+  const data = {
+    station: raw.station?.name,
+    attribution: 'Timetable data: opentransportdata.swiss',
+    departures: (raw.stationboard ?? []).map(e => ({
+      line: `${e.category} ${e.number ?? ''}`.trim(),
+      to: e.to,
+      scheduled: e.stop.departure,
+      delayMin: e.stop.delay ?? null,
+      platform: e.stop.prognosis?.platform ?? e.stop.platform ?? null,
+    })),
+  };
+  chCache.set(id, { at: Date.now(), data });
+  return data;
+}
+
+async function api(req, res, url) {
+  const p = url.pathname;
+  // ping de maintien en éveil (Cloud Scheduler) : réponse immédiate, aucun appel externe
+  if (p === '/api/health') return json(res, 200, { ok: true, uptime: Math.round(process.uptime()) });
+  if (p === '/api/network') return json(res, 200, network);
+  if (p === '/api/departures') {
+    const idx = stationIndex(url.searchParams.get('station'));
+    if (idx < 0) return json(res, 404, { error: 'Arrêt inconnu' });
+    return json(res, 200, await departures(idx));
+  }
+  if (p === '/api/route') {
+    const ll = /^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/;
+    const from = url.searchParams.get('from'), to = url.searchParams.get('to');
+    if (!ll.test(from ?? '') || !ll.test(to ?? '')) return json(res, 400, { error: 'from et to attendus au format lat,lon' });
+    const time = url.searchParams.get('time');
+    if (time && Number.isNaN(Date.parse(time))) return json(res, 400, { error: 'time invalide' });
+    try {
+      const passes = (url.searchParams.get('passes') ?? '').split(',').filter(id => id in PASS_COVER || id === 'cff-demi').slice(0, 20);
+      return json(res, 200, await route({ from, to, time, arriveBy: url.searchParams.get('arriveBy') === '1', cursor: url.searchParams.get('cursor'), passes }));
+    } catch (e) { return json(res, 502, { error: e.message }); }
+  }
+  if (p === '/api/geocode') {
+    const q = (url.searchParams.get('q') ?? '').trim().slice(0, 100);
+    if (q.length < 3) return json(res, 200, []);
+    try { return json(res, 200, await geocode(q)); } catch (e) { return json(res, 502, { error: e.message }); }
+  }
+  if (p === '/api/distriflex') return json(res, 200, await distriflex());
+  if (p === '/api/mobility') return json(res, 200, await mobility());
+  if (p === '/api/vehicles') return json(res, 200, await vehicles());
+  if (p === '/api/ch-board') {
+    const id = url.searchParams.get('id');
+    if (!CH_BOARDS.has(id)) return json(res, 400, { error: 'Tableau non autorisé' });
+    return json(res, 200, await chBoard(id));
+  }
+  return json(res, 404, { error: 'Not found' });
+}
+
+async function serveStatic(res, pathname) {
+  for (const [prefix, dir] of STATIC) {
+    if (!pathname.startsWith(prefix)) continue;
+    let rel = pathname.slice(prefix.length) || 'index.html';
+    const file = normalize(join(dir, rel));
+    if (!file.startsWith(dir)) break;
+    try {
+      const body = await readFile(file);
+      res.writeHead(200, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream' });
+      return res.end(body);
+    } catch { /* essaie le préfixe suivant */ }
+  }
+  res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+  res.end('Introuvable');
+}
+
+createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  try {
+    if (url.pathname.startsWith('/api/')) await api(req, res, url);
+    else await serveStatic(res, decodeURIComponent(url.pathname));
+  } catch (err) {
+    console.error(err);
+    json(res, 502, { error: err.message });
+  }
+}).listen(PORT, () => console.log(`→ http://localhost:${PORT}`));

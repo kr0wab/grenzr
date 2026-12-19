@@ -1,0 +1,15 @@
+{
+  "hosting": {
+    "site": "grenzr",
+    "public": "public",
+    "ignore": ["firebase.json", "**/.*", "maquette-*"],
+    "rewrites": [
+      { "source": "/api/**", "run": { "serviceId": "grenzr", "region": "europe-west9" } },
+      { "source": "/vendor/**", "run": { "serviceId": "grenzr", "region": "europe-west9" } }
+    ],
+    "headers": [
+      { "source": "**/*.@(html|js|css|json)", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
+      { "source": "/brand/**", "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400" }] }
+    ]
+  }
+}

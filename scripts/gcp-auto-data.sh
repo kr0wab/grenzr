@@ -27,10 +27,14 @@ gcloud storage buckets add-iam-policy-binding "$BUCKET" --member "serviceAccount
 gcloud iam service-accounts add-iam-policy-binding "$RUNTIME_SA" --project "$PROJECT" --member "serviceAccount:$SA" --role roles/iam.serviceAccountUser >/dev/null
 gcloud iam service-accounts add-iam-policy-binding "$SA" --project "$PROJECT" --member "serviceAccount:$SA" --role roles/iam.serviceAccountUser >/dev/null
 
-# 3. Tâche hebdomadaire : appel direct de l'API Cloud Build
+# 3. Tâche hebdomadaire : appel direct de l'API Cloud Build, avec la build de scripts/cloudbuild-data.json
+#    (la même que le workflow GitHub) et pour source la copie du code déposée à chaque déploiement
+BODY=$(mktemp)
+node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1]));
+  j.source={storageSource:{bucket:"grenzr-build",object:"source.tgz"}}; console.log(JSON.stringify(j))' scripts/cloudbuild-data.json > "$BODY"
 JOB=(grenzr-data-weekly --project "$PROJECT" --location europe-west1 --schedule '0 4 * * 1' --time-zone Europe/Paris
      --uri "https://cloudbuild.googleapis.com/v1/projects/$PROJECT/builds" --http-method POST
-     --message-body-from-file scripts/cloudbuild-data.json --oauth-service-account-email "$SA" --attempt-deadline 60s)
+     --message-body-from-file "$BODY" --oauth-service-account-email "$SA" --attempt-deadline 60s)
 if gcloud scheduler jobs describe grenzr-data-weekly --project "$PROJECT" --location europe-west1 >/dev/null 2>&1; then
   gcloud scheduler jobs update http "${JOB[@]}" --update-headers Content-Type=application/json
 else

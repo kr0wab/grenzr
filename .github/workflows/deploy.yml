@@ -1,0 +1,58 @@
+# Déploiement automatique de grenzr.web.app à chaque push sur main (ou à la main : onglet Actions → Run workflow).
+# 1. dépose une copie du code pour la mise à jour hebdomadaire des horaires (gs://grenzr-build/source.tgz) ;
+# 2. Cloud Build : horaires (npm run build-data) → image → Cloud Run (scripts/cloudbuild-data.json) ;
+# 3. fichiers statiques sur Firebase Hosting, une fois le serveur à jour.
+# Accès à Google Cloud sans clé : fédération d'identité, voir scripts/gcp-github.sh.
+name: Déploiement
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write   # jeton OIDC échangé contre un accès Google Cloud
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/476074740051/locations/global/workloadIdentityPools/github/providers/github
+          service_account: grenzr-data@grenzr.iam.gserviceaccount.com
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Copie du code pour la mise à jour hebdomadaire
+        run: |
+          tar -czf "$RUNNER_TEMP/source.tgz" --exclude=.git --exclude=node_modules --exclude=data/cache \
+            --exclude='public/maquette-*' .
+          gcloud storage cp "$RUNNER_TEMP/source.tgz" gs://grenzr-build/source.tgz
+
+      - name: Horaires et serveur (Cloud Build → Cloud Run)
+        run: |
+          ID=$(gcloud builds submit . --project grenzr --config scripts/cloudbuild-data.json \
+            --gcs-source-staging-dir gs://grenzr-build/staging --async --format 'value(id)')
+          echo "Build $ID : https://console.cloud.google.com/cloud-build/builds/$ID?project=grenzr"
+          while :; do
+            STATUS=$(gcloud builds describe "$ID" --project grenzr --format 'value(status)')
+            case "$STATUS" in QUEUED|WORKING|PENDING) sleep 15 ;; *) break ;; esac
+          done
+          echo "Résultat : $STATUS"
+          [ "$STATUS" = SUCCESS ]
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Fichiers statiques (Firebase Hosting)
+        run: npx --yes firebase-tools@15 deploy --only hosting --project grenzr --non-interactive

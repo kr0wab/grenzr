@@ -1,10 +1,4 @@
 {
-  "source": {
-    "storageSource": {
-      "bucket": "grenzr-build",
-      "object": "source.tgz"
-    }
-  },
   "serviceAccount": "projects/grenzr/serviceAccounts/grenzr-data@grenzr.iam.gserviceaccount.com",
   "options": {
     "logging": "CLOUD_LOGGING_ONLY"

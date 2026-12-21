@@ -119,7 +119,8 @@ function tripDirection(ti) {
 }
 
 // lineId / dir (facultatifs) : seulement les départs de cette ligne, dans ce sens (fiche ouverte depuis une ligne, favori)
-export async function departures(stationIdx, { limit = 12, horizonMin = 180, now = new Date(), lineId = null, dir = null } = {}) {
+// alertsFor(tripIdx, ymd) (facultatif) : infos trafic d'une course, voir server/alerts.mjs
+export async function departures(stationIdx, { limit = 12, horizonMin = 180, now = new Date(), lineId = null, dir = null, alertsFor = null } = {}) {
   const nowSec = Math.floor(now.getTime() / 1000);
   const rt = await realtime();
   const collect = (days, from, to) => {
@@ -144,6 +145,7 @@ export async function departures(stationIdx, { limit = 12, horizonMin = 180, now
           delayMin: exp?.time ? Math.round((exp.time - sched) / 60) : null,
           cancelled: !!exp?.cancelled,
           realtime: !!exp,
+          ...(alertsFor ? { alerts: alertsFor(ti, day.ymd) } : {}),
           _sort: best,
         });
       }

@@ -143,7 +143,10 @@ function buildLine({ gtfs, route, prefix, meta, mergeRadius, mergeByName }) {
     const stops = seq.map(st => [stationOfQuay(st.stop_id), toSec(st.departure_time || st.arrival_time), st.stop_id]);
     const service = prefix + t.service_id;
     usedServices.add(service);
-    trips.push({ id: t.trip_id, line: lineId, headsign: t.trip_headsign || stations[stops.at(-1)[0]].name, service, stops });
+    trips.push({ id: t.trip_id, line: lineId, headsign: t.trip_headsign || stations[stops.at(-1)[0]].name, service, stops,
+      // GTFS suisse : numéro de train (infos trafic SNCF) et ids des courses fusionnées (infos trafic suisses)
+      ...(prefix === 'C:' && t.trip_short_name ? { num: t.trip_short_name } : {}),
+      ...(t.alt_ids?.length ? { alt: t.alt_ids } : {}) });
     const dir = t.direction_id || '0';
     const key = stops.map(s => s[0]).join(',');
     (patterns[dir] ??= new Map()).set(key, (patterns[dir].get(key) ?? 0) + 1);

@@ -11,6 +11,16 @@ export const SOURCES = {
   rvl220RouteId: 'de:rvl-online:4220:',
   transitous: 'https://api.transitous.org', // calcul d'itinéraire (MOTIS), voir server/route.mjs
   chStationboard: 'https://transport.opendata.ch/v1/stationboard',
+  // Infos trafic (voir server/alerts.mjs)
+  alerts: {
+    sncf: 'https://proxy.transport.data.gouv.fr/resource/sncf-gtfs-rt-service-alerts',
+    fluo68: 'https://proxy.transport.data.gouv.fr/resource/fluo-haut-rhin-68-gtfs-rt-alerts',
+    // GTFS-SA suisse : clé gratuite de l'API Manager opentransportdata.swiss (variable d'env OTD_SA_KEY)
+    ch: 'https://api.opentransportdata.swiss/la/gtfs-sa',
+    chKey: process.env.OTD_SA_KEY || null,
+    // Distribus n'a pas de flux : articles « Infos trafic » de son site (Drupal, ?_format=json)
+    distribus: 'https://www.distribus.com/infos-trafic',
+  },
   // Adresse de contact exigée par sharedmobility.ch (en-tête Authorization) ; surchargeable par variable d'env.
   sharedmobilityContact: process.env.SHAREDMOBILITY_CONTACT || 'marcwabnitz@gmail.com',
   gbfs: {

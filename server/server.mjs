@@ -11,6 +11,7 @@ import { vehicles } from './vehicles.mjs';
 import { distriflex } from './distriflex.mjs';
 import { route, geocode } from './route.mjs';
 import { PASS_COVER } from './fares.mjs';
+import { alertIndex, alertsSummary, publicAlert, tripAlerts } from './alerts.mjs';
 
 const PORT = Number(process.env.PORT ?? 3000);
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -69,7 +70,21 @@ async function api(req, res, url) {
     if (idx < 0) return json(res, 404, { error: 'Arrêt inconnu' });
     const lineId = url.searchParams.get('line') || null;
     const dir = url.searchParams.has('dir') ? Number(url.searchParams.get('dir')) : null;
-    return json(res, 200, await departures(idx, { lineId, dir: Number.isInteger(dir) ? dir : null }));
+    // at (facultatif) : horaires à partir de cette date (sélecteur de la fiche arrêt), de la veille à +92 jours
+    const at = url.searchParams.get('at');
+    const atMs = at ? Date.parse(at) : null;
+    if (at && (Number.isNaN(atMs) || atMs < Date.now() - 2 * 86400_000 || atMs > Date.now() + 92 * 86400_000)) return json(res, 400, { error: 'at invalide' });
+    const ai = await alertIndex();
+    const seen = new Map();
+    const keep = list => list.map(a => (seen.set(a.id, a), a.id));
+    const data = await departures(idx, { ...(atMs ? { now: new Date(atMs) } : {}), lineId, dir: Number.isInteger(dir) ? dir : null, alertsFor: (ti, ymd) => keep(tripAlerts(ai, ti, ymd)) });
+    data.departures.forEach(d => { if (!d.alerts?.length) delete d.alerts; });
+    // infos trafic de la fiche : celles de l'arrêt, puis des lignes qui le desservent (ou de la seule ligne filtrée)
+    const lines = lineId ? [lineId] : network.stations[idx].lines;
+    const board = [...(ai.byStation.get(idx) ?? []), ...lines.flatMap(l => ai.byLine.get(l) ?? [])];
+    data.alerts = [...new Map(board.map(a => [a.id, a])).values()].map(publicAlert);
+    data.tripAlerts = [...seen.values()].filter(a => !data.alerts.some(b => b.id === a.id)).map(publicAlert);
+    return json(res, 200, data);
   }
   if (p === '/api/route') {
     const ll = /^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/;
@@ -87,6 +102,7 @@ async function api(req, res, url) {
     if (q.length < 3) return json(res, 200, []);
     try { return json(res, 200, await geocode(q)); } catch (e) { return json(res, 502, { error: e.message }); }
   }
+  if (p === '/api/alerts') return json(res, 200, await alertsSummary());
   if (p === '/api/distriflex') return json(res, 200, await distriflex());
   if (p === '/api/mobility') return json(res, 200, await mobility());
   if (p === '/api/vehicles') return json(res, 200, await vehicles());

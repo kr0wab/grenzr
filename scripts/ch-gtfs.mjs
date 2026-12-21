@@ -149,18 +149,21 @@ export function compactWindow(gtfs, { days = 90, from = new Date(Date.now() - 86
     if (!dates.length) continue;
     const st = (stByTrip.get(t.trip_id) ?? []).sort((a, b) => a.stop_sequence - b.stop_sequence);
     const k = [t.route_id, t.direction_id, t.trip_headsign, ...st.map(s => `${s.stop_id}@${s.departure_time}`)].join('|');
-    if (!groups.has(k)) groups.set(k, { trip: t, st, dates: new Set() });
+    if (!groups.has(k)) groups.set(k, { trip: t, st, dates: new Set(), ids: new Set() });
     dates.forEach(d => groups.get(k).dates.add(d));
+    groups.get(k).ids.add(t.trip_id.replace(/#\d+$/, ''));
   }
   // services partagés : même ensemble de dates → même service
   const svc = new Map(), out = { routes: gtfs.routes, stops: gtfs.stops, trips: [], stop_times: [], calendar: [], calendar_dates: [] };
-  for (const { trip, st, dates } of groups.values()) {
+  for (const { trip, st, dates, ids } of groups.values()) {
     const dk = [...dates].sort().join(',');
     if (!svc.has(dk)) {
       const id = `w${svc.size}`; svc.set(dk, id);
       for (const d of dk.split(',')) out.calendar_dates.push({ service_id: id, date: d, exception_type: '1' });
     }
-    out.trips.push({ ...trip, service_id: svc.get(dk) });
+    // identifiants des courses fusionnées : les infos trafic suisses (GTFS-SA) visent la course d'un jour précis
+    ids.delete(trip.trip_id);
+    out.trips.push({ ...trip, service_id: svc.get(dk), alt_ids: [...ids] });
     out.stop_times.push(...st);
   }
   return out;

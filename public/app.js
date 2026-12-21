@@ -219,6 +219,7 @@ function showTab(tab) {
   if (tab === 'mobility') renderMobility();
   if (tab === 'settings') renderSettings();
   if (tab === 'route') renderRoute();
+  if (tab === 'lines') drawTrafficInfo();
 }
 // Carte selon l'onglet :
 // - Itinéraire (et Réglages) : les calques choisis par l'utilisateur, sélecteur visible ; Itinéraire recentre sur le point bleu
@@ -259,6 +260,7 @@ function renderLines() {
     <ul class="list">${lines.filter(l => kind(l) === k).sort(byLineOrder).map(l => `
       <li><button class="row" data-line="${esc(l.id)}">${badge(l)}
         <span class="txt"><span class="title">${esc(l.name)}</span></span>
+        <span class="line-alert" hidden title="Info trafic">${svgIco(ALERT_ICON)}</span>
       </button></li>`).join('')}
     </ul>`;
   $('#view-lines').innerHTML = `
@@ -279,6 +281,7 @@ function renderLines() {
     const s = e.target.closest('[data-station]'); if (s) openStation(s.dataset.station);
   });
   drawLineFavs();
+  drawTrafficInfo();
   $('#stop-search').addEventListener('input', e => {
     const q = e.target.value.trim().toLowerCase();
     const fold = t => (t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -291,6 +294,14 @@ function renderLines() {
         <span class="sub">${esc(s.commune ?? '')} · ${sortLineIds(s.lines).map(l => l.label).join(' · ')}</span></span>
       </button></li>`).join('');
   });
+}
+
+// Lignes : pictogramme ⚠ sur les lignes touchées par une info trafic (le détail est sur la fiche de la ligne)
+async function drawTrafficInfo() {
+  const r = await loadAlerts();
+  const list = r.alerts ?? [];
+  const hit = new Set(list.flatMap(a => a.lines));
+  $('#view-lines').querySelectorAll('[data-line]').forEach(b => { const m = b.querySelector('.line-alert'); if (m) m.hidden = !hit.has(b.dataset.line); });
 }
 
 // prix recalculés avec les nouveaux abonnements si des itinéraires sont déjà affichés
@@ -366,6 +377,13 @@ function openCredits() {
         <li>Vélos et autopartage : ${ext('https://sharedmobility.ch', 'sharedmobility.ch')}, Fifteen, Citiz (GBFS)</li>
       </ul>
 
+      <h2>Infos trafic</h2>
+      <ul class="credits-list">
+        <li>SNCF et Fluo 68 : flux GTFS-RT via ${ext('https://transport.data.gouv.fr', 'transport.data.gouv.fr')} (Licence Ouverte)</li>
+        <li>Transports publics suisses : ${ext('https://opentransportdata.swiss', 'opentransportdata.swiss')} (GTFS Service Alerts)</li>
+        <li>Distribus : articles « Infos trafic » de ${ext('https://www.distribus.com/infos-trafic', 'distribus.com')}</li>
+      </ul>
+
       <h2>Itinéraires et adresses</h2>
       <ul class="credits-list">
         <li>Calcul d’itinéraire et recherche d’adresses : ${ext('https://transitous.org', 'Transitous')} (MOTIS), service communautaire</li>
@@ -438,6 +456,7 @@ function openLine(id, dirIdx = 0, { keepView = false, back = null } = {}) {
     <h3>${badge(l)} ${esc(l.name)}</h3>
     <p class="meta">${esc(l.operator)} · ${({ tram: 'Tram', train: 'Train', bus: 'Bus' })[l.mode] ?? 'Bus'}${l.realtime ? ' · temps réel' : ' · horaires théoriques'}</p>
     ${l.note ? `<div class="note">${esc(l.note)}</div>` : ''}
+    <div id="line-alerts"></div>
     <div class="dir-switch">${l.directions.map((d, i) => `<button data-dir="${i}" aria-pressed="${i === dirIdx}">→ ${esc(l.dirLabels?.[i] ?? stations[d.at(-1)].name)}</button>`).join('')}</div>
     <ol class="stops" style="--c:#${l.color}">${dir.map((i, k) => {
       // commune affichée seulement quand elle change (séparateur avec le nom, et le pays)
@@ -450,6 +469,7 @@ function openLine(id, dirIdx = 0, { keepView = false, back = null } = {}) {
     }).join('')}
     </ol>`, back, { type: 'line', id });
   d.querySelectorAll('[data-dir]').forEach(b => b.addEventListener('click', () => openLine(id, +b.dataset.dir, { back })));
+  loadAlerts().then(r => { const box = d.querySelector('#line-alerts'); if (box) box.innerHTML = alertCards(r.alerts.filter(a => a.lines.includes(id)), { fold: 2 }); });
   // un arrêt ouvert depuis la ligne revient à la ligne (dans le même sens, avec son propre retour)
   const toLine = { label: `Ligne ${l.label ?? l.code}`, go: () => openLine(id, dirIdx, { back }) };
   d.querySelectorAll('[data-station]').forEach(b => b.addEventListener('click', () => openStation(b.dataset.station, { back: toLine, line: id, dir: dirIdx })));
@@ -463,12 +483,14 @@ function openLine(id, dirIdx = 0, { keepView = false, back = null } = {}) {
   if (!keepView) map.fitBounds(shape.getBounds(), { padding: [30, 30] });
 }
 
-const depsUrl = (stationId, only) => `/api/departures?station=${encodeURIComponent(stationId)}`
-  + (only ? `&line=${encodeURIComponent(only.line)}${only.dir != null ? `&dir=${only.dir}` : ''}` : '');
+const depsUrl = (stationId, only, at = null) => `/api/departures?station=${encodeURIComponent(stationId)}`
+  + (only ? `&line=${encodeURIComponent(only.line)}${only.dir != null ? `&dir=${only.dir}` : ''}` : '')
+  + (at ? `&at=${encodeURIComponent(at.toISOString())}` : '');
 // Fiche arrêt. Les badges de ligne filtrent les départs (un toucher : cette ligne ; encore : toutes).
 // line, dir : filtre de départ, quand on vient de Lignes › ligne (cette ligne, dans ce sens).
+// at : horaires à partir de cette date (cadran à droite des sens) ; null : maintenant, en temps réel.
 // L'étoile enregistre l'arrêt avec le filtre en cours (arrêt seul, arrêt + ligne, arrêt + ligne + sens).
-async function openStation(id, { back = null, line = null, dir = null } = {}) {
+async function openStation(id, { back = null, line = null, dir = null, at = null } = {}) {
   const s = state.stationById.get(String(id));
   let only = line ? { line, dir: dir ?? null } : null;   // dir null : les deux sens
   const stIdx = state.network.stations.indexOf(s);
@@ -478,12 +500,13 @@ async function openStation(id, { back = null, line = null, dir = null } = {}) {
     ${s.commune ? `<p class="meta">${esc(s.commune)}</p>` : ''}
     <p class="meta line-filters" role="group" aria-label="Filtrer les départs par ligne">${sortLineIds(s.lines).map(l => `<button type="button" class="line-filter" data-filter="${esc(l.id)}" aria-pressed="false" title="Départs de la ligne ${esc(l.label ?? '')}">${badge(l)}</button>`).join('')}</p>
     <p class="route-shortcuts"><button data-route="from">Partir d’ici</button><button data-route="to">Y aller</button></p>
-    <h2>Prochains départs</h2>
+    <div id="stop-alerts"></div>
+    <div class="dep-head"><h2>Prochains départs</h2><button type="button" class="dep-clock">${svgIco(CLOCK_ICON)}<span></span></button></div>
     <p class="dep-filter dir-switch" hidden></p>
     <div id="deps"><p class="empty">Chargement…</p></div>
     ${s.chBoard ? `<h2>${esc(s.chBoard.label)}</h2><div id="chdeps"><p class="empty">Chargement…</p></div>` : ''}`, back, stopFav());
   // une ligne ouverte depuis cet arrêt revient ici, avec le même filtre
-  const toStation = { label: s.name, go: () => openStation(s.id, { back, line: only?.line ?? null, dir: only?.dir ?? null }) };
+  const toStation = { label: s.name, go: () => openStation(s.id, { back, line: only?.line ?? null, dir: only?.dir ?? null, at }) };
   d.querySelectorAll('[data-route]').forEach(b => b.addEventListener('click', () => routeFromStation(s, b.dataset.route)));
   layers.highlight.clearLayers();
   focusLine(false);
@@ -508,12 +531,18 @@ async function openStation(id, { back = null, line = null, dir = null } = {}) {
     d.querySelector('.line-filters').classList.toggle('filtered', !!only);
     // sens de la ligne choisie : pastilles « → Bâle » / « → Village-Neuf » (un toucher : ce sens ; encore : les deux).
     // Seulement les sens qui partent de cet arrêt (pas ceux dont il est le terminus).
+    // Arrêt desservi par une seule ligne : ses sens s'affichent d'office, sans toucher le badge
     const bar = d.querySelector('.dep-filter');
-    const l = only && state.lineById.get(only.line);
+    const dirLine = only?.line ?? (s.lines.length === 1 ? s.lines[0] : null);
+    const l = dirLine && state.lineById.get(dirLine);
     const dirs = l ? l.directions.map((stops, i) => ({ i, k: stops.indexOf(stIdx) })).filter(x => x.k >= 0 && x.k < l.directions[x.i].length - 1).map(x => x.i) : [];
     bar.hidden = dirs.length < 2;
-    bar.innerHTML = dirs.length < 2 ? '' : dirs.map(i => `<button type="button" data-dirf="${i}" aria-pressed="${only.dir === i}">${esc(favDirLabel({ line: only.line, dir: i }))}</button>`).join('');
-    bar.querySelectorAll('[data-dirf]').forEach(b => b.addEventListener('click', () => setFilter({ line: only.line, dir: only.dir === +b.dataset.dirf ? null : +b.dataset.dirf })));
+    bar.innerHTML = dirs.length < 2 ? '' : dirs.map(i => `<button type="button" data-dirf="${i}" aria-pressed="${only?.dir === i}">${esc(favDirLabel({ line: dirLine, dir: i }))}</button>`).join('');
+    bar.querySelectorAll('[data-dirf]').forEach(b => b.addEventListener('click', () => {
+      const dir = only?.dir === +b.dataset.dirf ? null : +b.dataset.dirf;
+      // sens désélectionné sur un arrêt à une seule ligne : retour à l'arrêt sans filtre
+      setFilter(dir == null && s.lines.length === 1 ? null : { line: dirLine, dir });
+    }));
     const star = d.querySelector('.detail-bar .fav-star');
     if (star) { star.outerHTML = starHtml(stopFav()); bindStar(d.querySelector('.detail-bar'), stopFav()); }
   };
@@ -524,14 +553,39 @@ async function openStation(id, { back = null, line = null, dir = null } = {}) {
     load();
   };
   d.querySelectorAll('.line-filter').forEach(b => b.addEventListener('click', () => setFilter(only?.line === b.dataset.filter ? null : { line: b.dataset.filter, dir: null })));
+  // cadran : date et heure des horaires affichés (libellé seulement quand ce n'est pas « maintenant »)
+  const clock = d.querySelector('.dep-clock');
+  const syncClock = () => {
+    clock.classList.toggle('set', !!at);
+    clock.querySelector('span').textContent = at ? `${pickDayWord(at, true)}, ${timeFmt.format(at)}` : '';
+    clock.setAttribute('aria-label', at ? `Horaires à partir de ${clock.textContent}, changer` : 'Choisir la date et l’heure des départs');
+  };
+  clock.addEventListener('click', async () => {
+    const r = await pickDateTime(at);
+    if (r === undefined) return;   // fermé sans choisir
+    at = r;
+    syncClock();
+    $('#deps').innerHTML = '<p class="empty">Chargement…</p>';
+    load();
+  });
+  syncClock();
   let loadSeq = 0;
   const load = async () => {
     const my = ++loadSeq;
     try {
-      const r = await fetch(depsUrl(s.id, only)).then(r => r.json());
+      const r = await fetch(depsUrl(s.id, only, at)).then(r => r.json());
       if (my !== loadSeq) return;   // filtre changé entre-temps
+      const board = [...(r.alerts ?? []), ...(r.tripAlerts ?? [])];
+      const byId = new Map(board.map(a => [a.id, a]));
+      const open = new Set([...d.querySelectorAll('#stop-alerts details[open]')].map(x => x.dataset.id));
+      if ($('#stop-alerts')) {
+        const more = d.querySelector('#stop-alerts .alert-more')?.open;
+        $('#stop-alerts').innerHTML = alertCards(board, { withLines: true, fold: 2 });
+        $('#stop-alerts').querySelectorAll('details.alert').forEach((x, i) => { x.dataset.id = board[i].id; x.open = open.has(board[i].id); });
+        const m = d.querySelector('#stop-alerts .alert-more'); if (m) m.open = !!more;
+      }
       if ($('#deps')) $('#deps').innerHTML = (!r.departures.length ? '<p class="empty">Aucun départ prévu cette semaine.</p>'
-        : r.departures.map(depRow).join(''))
+        : r.departures.map(x => depRow(x, byId, !!at)).join(''))
         + ((r.later || !r.departures.length) ? flexHint(s) : '')
         + (r.realtimeOk ? '' : '<p class="note">Temps réel Distribus indisponible : horaires théoriques.</p>');
     } catch { $('#deps') && ($('#deps').innerHTML = '<p class="empty">Impossible de charger les départs.</p>'); }
@@ -561,16 +615,144 @@ function dayLabel(d) {
   return dayFmt.format(d) + ' ';
 }
 
-function depRow(x) {
+// ---------- sélecteur date et heure (fiche arrêt) ----------
+const CLOCK_ICON = 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM12 7v5l3 2';
+const PICK_DAYS = [-1, 30];   // de la veille à J+30
+const PICK_ROW = 44;          // hauteur d'une ligne de roue (px), comme dans le CSS
+const pickDateFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+const pad2 = n => String(n).padStart(2, '0');
+// jour de Paris décalé de off jours, au format AAAA-MM-JJ
+function pickYmd(off) {
+  const [y, m, d] = ymdFmt.format(new Date()).split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + off)).toISOString().slice(0, 10);
+}
+function pickDayText(off, cap = false) {
+  if (off === 0) return cap ? 'Aujourd’hui' : '';
+  if (off === 1) return cap ? 'Demain' : 'demain';
+  if (off === -1) return cap ? 'Hier' : 'hier';
+  return pickDateFmt.format(new Date(`${pickYmd(off)}T12:00:00Z`));
+}
+const pickOffset = date => Math.round((Date.parse(`${ymdFmt.format(date)}T12:00:00Z`) - Date.parse(`${pickYmd(0)}T12:00:00Z`)) / 86400_000);
+const pickDayWord = (date, cap = false) => pickDayText(pickOffset(date), cap);
+
+// Feuille du bas : raccourcis, trois roues (jour, heure, minute), « Maintenant » et « Partir à … ».
+// Résout la date choisie, null pour « Maintenant », undefined si fermée sans choisir.
+function pickDateTime(initial = null) {
+  return new Promise(resolve => {
+    const days = Array.from({ length: PICK_DAYS[1] - PICK_DAYS[0] + 1 }, (_, i) => PICK_DAYS[0] + i);
+    const wheel = (k, items) => `<div class="dt-wheel" data-w="${k}" tabindex="0">${items.map((t, i) => `<div class="dt-item" data-i="${i}">${t}</div>`).join('')}</div>`;
+    const back = document.createElement('div');
+    back.className = 'dt-backdrop';
+    back.innerHTML = `<div class="dt-sheet" role="dialog" aria-modal="true" aria-label="Date et heure des départs">
+      <div class="dt-handle"></div>
+      <div class="dt-chips">${[['Dans 30 min', 30], ['Dans 1 h', 60], ['Dans 2 h', 120], ['Demain 7 h', 'morning'], ['Ce soir 20 h', 'evening']]
+        .map(([t, v]) => `<button type="button" data-chip="${v}">${t}</button>`).join('')}</div>
+      <div class="dt-wheels"><div class="dt-band"></div>
+        ${wheel('day', days.map(o => pickDayText(o, true)))}${wheel('h', Array.from({ length: 24 }, (_, i) => pad2(i)))}${wheel('m', Array.from({ length: 12 }, (_, i) => pad2(i * 5)))}
+      </div>
+      <div class="dt-actions"><button type="button" class="dt-now">Maintenant</button><button type="button" class="dt-go"></button></div>
+    </div>`;
+    document.body.append(back);
+    const W = Object.fromEntries([...back.querySelectorAll('.dt-wheel')].map(w => [w.dataset.w, w]));
+    const idx = w => Math.max(0, Math.min(w.children.length - 1, Math.round(w.scrollTop / PICK_ROW)));
+    const chosen = () => {
+      const off = days[idx(W.day)], h = idx(W.h), m = idx(W.m) * 5;
+      return { off, h, m, date: new Date(parisIso(`${pickYmd(off)}T${pad2(h)}:${pad2(m)}`)) };
+    };
+    const paint = () => {
+      for (const w of Object.values(W)) { const i = idx(w); [...w.children].forEach((c, k) => c.classList.toggle('on', k === i)); }
+      const c = chosen(), word = pickDayText(c.off);
+      back.querySelector('.dt-go').textContent = `Partir ${word ? word + ' ' : ''}à ${pad2(c.h)}:${pad2(c.m)}`;
+    };
+    // place les roues sur une date (minutes arrondies aux 5 min les plus proches)
+    const setTo = (date, smooth) => {
+      const t = new Date(Math.round(date.getTime() / 300_000) * 300_000);
+      const p = parisParts(t);
+      const off = Math.max(PICK_DAYS[0], Math.min(PICK_DAYS[1], pickOffset(t)));
+      const go = (w, i) => w.scrollTo({ top: i * PICK_ROW, behavior: smooth ? 'smooth' : 'instant' });
+      go(W.day, off - PICK_DAYS[0]); go(W.h, +p.hour); go(W.m, +p.minute / 5);
+      paint();
+    };
+    let raf = 0;
+    for (const w of Object.values(W)) {
+      w.addEventListener('scroll', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(paint); }, { passive: true });
+      w.addEventListener('click', e => { const it = e.target.closest('.dt-item'); if (it) w.scrollTo({ top: it.dataset.i * PICK_ROW, behavior: 'smooth' }); });
+      w.addEventListener('keydown', e => {
+        const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+        if (step) { e.preventDefault(); w.scrollTo({ top: (idx(w) + step) * PICK_ROW, behavior: 'smooth' }); }
+      });
+    }
+    back.querySelectorAll('[data-chip]').forEach(b => b.addEventListener('click', () => {
+      const v = b.dataset.chip;
+      if (v === 'morning' || v === 'evening') {
+        const off = v === 'morning' ? 1 : 0;
+        return setTo(new Date(parisIso(`${pickYmd(off)}T${v === 'morning' ? '07' : '20'}:00`)), true);
+      }
+      setTo(new Date(Date.now() + v * 60_000), true);
+    }));
+    const close = value => {
+      document.removeEventListener('keydown', onKey);
+      back.classList.remove('open');
+      setTimeout(() => back.remove(), 250);
+      resolve(value);
+    };
+    const onKey = e => { if (e.key === 'Escape') close(undefined); };
+    document.addEventListener('keydown', onKey);
+    back.addEventListener('click', e => { if (e.target === back) close(undefined); });
+    back.querySelector('.dt-now').addEventListener('click', () => close(null));
+    back.querySelector('.dt-go').addEventListener('click', () => {
+      const c = chosen();
+      // l'heure actuelle (à 5 min près) revient à « maintenant », en temps réel
+      close(Math.abs(c.date - Date.now()) < 5 * 60_000 ? null : c.date);
+    });
+    // par défaut : la date déjà choisie, sinon maintenant arrondi aux 5 min suivantes
+    requestAnimationFrame(() => {
+      setTo(initial ?? new Date(Math.ceil(Date.now() / 300_000) * 300_000), false);
+      back.classList.add('open');
+      W.day.focus({ preventScroll: true });
+    });
+  });
+}
+
+// ---------- infos trafic ----------
+const ALERT_SOURCES = { sncf: 'SNCF', fluo68: 'Fluo Grand Est', ch: 'Transports publics suisses', distribus: 'Distribus' };
+const ALERT_ICON = 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z';
+// Cartes repliables (titre, chevron) ; withLines : petits badges des lignes concernées
+// fold : au-delà, les cartes suivantes sont repliées derrière « N autres infos trafic »
+function alertCards(list, { withLines = false, fold = Infinity } = {}) {
+  if (!list?.length) return '';
+  const cards = list.map(a => {
+    const meta = a.trains?.length ? `Train ${a.trains.join(', ')}` : '';
+    const lines = withLines && a.lines.length ? `<span class="alert-lines">${sortLineIds(a.lines).map(miniBadge).join('')}</span>` : '';
+    const sub = lines || meta ? `<span class="sub">${lines}${esc(meta)}</span>` : '';
+    const body = (a.text || '').split(/\n+/).map(p => `<p>${esc(p)}</p>`).join('');
+    return `<details class="alert ${a.from ? 'upcoming' : ''}"><summary>${svgIco(ALERT_ICON, 'alert-ico')}
+      <span class="txt"><span class="title">${esc(a.title)}</span>${sub}</span>${svgIco('m9 6 6 6-6 6', 'alert-chev')}</summary>
+      <div class="alert-body">${body}${a.url ? `<p><a href="${esc(a.url)}" target="_blank" rel="noopener">Plus d’infos sur le site ${esc(ALERT_SOURCES[a.source] ?? '')}</a></p>` : ''}</div></details>`;
+  });
+  const n = cards.length - fold;
+  return `<div class="alerts">${n > 1 ? `${cards.slice(0, fold).join('')}<details class="alert-more"><summary>${n} autres infos trafic</summary><div class="alerts">${cards.slice(fold).join('')}</div></details>` : cards.join('')}</div>`;
+}
+// Vue d'ensemble (alertes de ligne et de réseau), gardée 2 min
+let alertsCache = null;
+async function loadAlerts() {
+  if (alertsCache && Date.now() - alertsCache.at < 120_000) return alertsCache.data;
+  try { alertsCache = { at: Date.now(), data: await fetch('/api/alerts').then(r => r.json()) }; }
+  catch { return alertsCache?.data ?? { alerts: [] }; }
+  return alertsCache.data;
+}
+
+// abs : toujours l'heure (horaires d'une date choisie), jamais « N min »
+function depRow(x, alertsById = null, abs = false) {
   const sched = new Date(x.scheduled);
   const exp = x.expected ? new Date(x.expected) : sched;
   const mins = Math.round((exp - Date.now()) / 60000);
-  const rel = mins <= 0 ? 'à l’instant' : mins < 60 ? `${mins} min` : dayLabel(exp) + timeFmt.format(exp);
+  const rel = abs ? dayLabel(exp) + timeFmt.format(exp) : mins <= 0 ? 'à l’instant' : mins < 60 ? `${mins} min` : dayLabel(exp) + timeFmt.format(exp);
   let sub = x.realtime ? (x.delayMin > 0 ? `Retard ${x.delayMin} min` : 'à l’heure') : '';
   if (x.cancelled) sub = 'supprimé';
   const cls = x.cancelled ? '' : x.delayMin > 0 ? 'late' : x.realtime ? 'rt' : '';
   return `<div class="dep ${x.cancelled ? 'cancelled' : ''}" data-key="${esc(x.lineId)}|${x.dir ?? 0}" role="button" tabindex="0" title="Voir la ligne dans ce sens">${badge(x)}
-    <span class="to">${esc(x.headsign)}</span>
+    <span class="to">${esc(x.headsign)}${x.alerts?.length && alertsById ? `<small class="dep-alert">${svgIco(ALERT_ICON)}${esc(alertsById.get(x.alerts[0])?.title ?? '')}</small>` : ''}</span>
     <span class="when ${cls}" title="${timeFmt.format(sched)} prévu">${rel}<small>${sub}</small></span></div>`;
 }
 

@@ -1,6 +1,7 @@
 import { PASSES, loadPasses, savePasses, passById } from './settings.js';
 import { loadFavs, saveFavs, favKey, isFav, addFav, tripPlace } from './favorites.js';
 import { PRACTICAL, DISCOVER } from './destinations.js';
+import { initOffline, getDepartures, onOfflineChange, offlineStatus, entitlement, offlineEnabled, setOfflineEnabled, sync as syncOffline, cachedNetwork } from './offline.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -31,10 +32,11 @@ const G_PATH = 'M366 719C313.333 719 264.667 710 220 692C175.333 673.333 136.333
 const gSvg = cls => `<svg class="${cls}" viewBox="0 0 683 719" aria-hidden="true"><path fill="currentColor" d="${G_PATH}"/></svg>`;
 const esriUrl = part => `${ESRI}World_${isDark() ? 'Dark' : 'Light'}_Gray_${part}/MapServer/tile/{z}/{y}/{x}`;
 const baseTiles = L.tileLayer(esriUrl('Base'), {
-  maxZoom: 17, maxNativeZoom: 16, attribution: 'Fond &copy; Esri, HERE, Garmin, &copy; contributeurs OpenStreetMap',
+  maxZoom: 17, maxNativeZoom: 16, crossOrigin: true,   // CORS : tuiles gardées par le service worker sans surcoût de quota
+  attribution: 'Fond &copy; Esri, HERE, Garmin, &copy; contributeurs OpenStreetMap',
 }).addTo(map);
 map.createPane('labels').style.cssText = 'z-index: 450; pointer-events: none'; // noms au-dessus des lignes, sans bloquer les clics
-const labelTiles = L.tileLayer(esriUrl('Reference'), { maxZoom: 17, maxNativeZoom: 16, pane: 'labels' }).addTo(map);
+const labelTiles = L.tileLayer(esriUrl('Reference'), { maxZoom: 17, maxNativeZoom: 16, crossOrigin: true, pane: 'labels' }).addTo(map);
 // couleur de fond des marqueurs et du liseré des trajets : celle du fond de carte
 const mapGround = () => (isDark() ? '#171412' : '#FFFFFF');
 function setTheme(theme) {
@@ -314,6 +316,8 @@ function renderSettings() {
     ${options ? `<form class="pass-add">
       <select class="search" aria-label="Abonnement à ajouter"><option value="">Choisir un abonnement…</option>${options}</select>
       <button type="submit" class="pass-add-btn" disabled>Ajouter</button></form>` : ''}
+    <h2>Hors ligne</h2>
+    <div id="offline-settings">${offlineSettingsHtml()}</div>
     <h2>Affichage</h2>
     <label class="theme-switch"><span><span class="title">Mode sombre</span><span class="sub">Carte et interface sombres</span></span>
       <input type="checkbox" role="switch" class="switch" id="theme-toggle" ${isDark() ? 'checked' : ''}></label>
@@ -324,6 +328,7 @@ function renderSettings() {
   const v = $('#view-settings');
   v.querySelector('#open-credits').addEventListener('click', () => openCredits());
   bindFavSettings(v);
+  bindOfflineSettings(v);
   v.querySelector('#theme-toggle').addEventListener('change', e => setTheme(e.target.checked ? 'dark' : 'light'));
   v.querySelectorAll('[data-remove]').forEach(b => b.addEventListener('click', () => {
     savePasses(loadPasses().filter(id => id !== b.dataset.remove)); renderSettings(); refreshRoutePrices();
@@ -339,6 +344,42 @@ function renderSettings() {
     });
   }
 }
+
+// ---------- réglages : horaires hors ligne ----------
+// Avec l'autorisation (gratuite pour l'instant) : tous les horaires sur le téléphone.
+// Sans elle (mode payant, pas d'abonnement) : seulement les derniers départs consultés.
+const longDate = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeZone: 'Europe/Paris' });
+function offlineSettingsHtml() {
+  const st = offlineStatus(), ent = entitlement(), on = offlineEnabled();
+  const locked = st.access === 'paid' && !ent.ok;
+  let sub;
+  if (locked) sub = 'Réservé aux abonnés. Sans abonnement, les derniers départs consultés restent visibles sans réseau.';
+  else if (!on) sub = 'Désactivé : seuls les derniers départs consultés restent visibles sans réseau.';
+  else if (st.syncing) sub = 'Téléchargement des horaires…';
+  else if (st.pack) sub = `Tous les arrêts, sans réseau · horaires du ${esc(longDate.format(new Date(st.pack.generatedAt)))}${st.pack.size ? ` · ${Math.round(st.pack.size / 1024)} Ko` : ''}`;
+  else if (st.error) sub = `Téléchargement impossible (${esc(st.error)}). Réessayez avec du réseau.`;
+  else sub = 'Les horaires seront téléchargés à la prochaine connexion (environ 250 Ko).';
+  return `<label class="theme-switch"><span><span class="title">Horaires hors ligne</span><span class="sub">${sub}</span></span>
+      <input type="checkbox" role="switch" class="switch" id="offline-toggle" ${on && !locked ? 'checked' : ''} ${locked ? 'disabled' : ''}></label>
+    ${on && !locked && st.pack ? `<p class="meta offline-actions"><button type="button" class="link-btn" id="offline-refresh" ${st.syncing ? 'disabled' : ''}>Vérifier les mises à jour</button>
+      ${ent.inGrace ? ' · Autorisation à renouveler : reconnectez-vous' : ''}</p>` : ''}
+    <p class="meta">Pratique en Suisse sans forfait : les départs sont calculés sur votre téléphone (sans les retards en direct). Les itinéraires, vélos et autos demandent du réseau.</p>`;
+}
+function bindOfflineSettings(v) {
+  v.querySelector('#offline-toggle')?.addEventListener('change', e => setOfflineEnabled(e.target.checked));
+  v.querySelector('#offline-refresh')?.addEventListener('click', () => syncOffline({ force: true }));
+}
+// bandeau « Hors ligne » sous les onglets, et réglages tenus à jour pendant un téléchargement
+function renderOfflineState(st) {
+  const b = $('#offline-banner');
+  if (b) {
+    b.hidden = st.online;
+    b.textContent = st.pack && entitlement().ok ? 'Hors ligne · horaires théoriques, sans retards en direct' : 'Hors ligne · seuls les derniers départs consultés sont disponibles';
+  }
+  const box = $('#offline-settings');
+  if (box) { box.innerHTML = offlineSettingsHtml(); bindOfflineSettings(box); }
+}
+onOfflineChange(renderOfflineState);
 
 // ---------- page « À propos et crédits » (Réglages › À propos, ou bouton G de la carte) ----------
 const ext = (href, text) => `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(text)}</a>`;
@@ -388,7 +429,7 @@ function openCredits() {
       </ul>
 
       <h2>Vie privée</h2>
-      <p>Aucun compte. Vos favoris, abonnements et préférences d’affichage restent enregistrés sur votre appareil.</p>
+      <p>Aucun compte. Vos favoris, abonnements, préférences d’affichage et horaires hors ligne restent enregistrés sur votre appareil.</p>
 
       <p class="about-copyright">© ${copyrightYears()} Marc Wabnitz · Tous droits réservés<br>
         <span>Les données restent sous leurs licences respectives (voir ci-dessus).</span></p>
@@ -528,13 +569,14 @@ async function openStation(id, { back = null, line = null, dir = null } = {}) {
   const load = async () => {
     const my = ++loadSeq;
     try {
-      const r = await fetch(depsUrl(s.id, only)).then(r => r.json());
+      const r = await getDepartures(depsUrl(s.id, only), s.id, only);
       if (my !== loadSeq) return;   // filtre changé entre-temps
-      if ($('#deps')) $('#deps').innerHTML = (!r.departures.length ? '<p class="empty">Aucun départ prévu cette semaine.</p>'
-        : r.departures.map(depRow).join(''))
-        + ((r.later || !r.departures.length) ? flexHint(s) : '')
-        + (r.realtimeOk ? '' : '<p class="note">Temps réel Distribus indisponible : horaires théoriques.</p>');
-    } catch { $('#deps') && ($('#deps').innerHTML = '<p class="empty">Impossible de charger les départs.</p>'); }
+      const deps = liveDeps(r);
+      if ($('#deps')) $('#deps').innerHTML = offlineNote(r) + (!deps.length ? '<p class="empty">Aucun départ prévu cette semaine.</p>'
+        : deps.map(depRow).join(''))
+        + ((r.later || !deps.length) ? flexHint(s) : '')
+        + (r.realtimeOk || r.offline ? '' : '<p class="note">Temps réel Distribus indisponible : horaires théoriques.</p>');
+    } catch { $('#deps') && ($('#deps').innerHTML = `<p class="empty">${offlineStatus().online ? 'Impossible de charger les départs.' : 'Hors ligne : départs indisponibles pour cet arrêt.'}</p>${offlineHelp()}`); }
     if (s.chBoard) {
       try {
         const r = await fetch(`/api/ch-board?id=${encodeURIComponent(s.chBoard.id)}`).then(r => r.json());
@@ -559,6 +601,28 @@ function dayLabel(d) {
   if (day === today) return '';
   if (day === ymdFmt.format(new Date(Date.now() + 86400_000))) return 'demain ';
   return dayFmt.format(d) + ' ';
+}
+
+// ---------- hors ligne : rappel au-dessus des départs ----------
+const shortDate = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' });
+// copie de départs consultés plus tôt : on retire ceux déjà passés
+const liveDeps = r => (r.offline?.source === 'snapshot'
+  ? r.departures.filter(x => new Date(x.expected ?? x.scheduled) > Date.now() - 60_000) : r.departures ?? []);
+function offlineNote(r, compact = false) {
+  const o = r.offline;
+  if (!o) return '';
+  if (o.source === 'snapshot') {
+    const at = o.at ? `${dayLabel(new Date(o.at))}${timeFmt.format(new Date(o.at))}` : null;
+    return `<p class="offline-note">Hors ligne · départs consultés${at ? ` à ${esc(at)}` : ''}${compact ? '' : ', sans les retards'}</p>`;
+  }
+  const stale = o.stale.map(x => state.lineById.get(x.id)).filter(Boolean);
+  return `<p class="offline-note">Hors ligne · horaires théoriques${o.generatedAt ? ` du ${esc(shortDate.format(new Date(o.generatedAt)))}` : ''}</p>`
+    + (stale.length ? `<p class="note">Horaires pas encore connus pour ${stale.map(l => esc(l.label ?? l.code)).join(', ')} : reconnectez-vous pour les mettre à jour.</p>` : '');
+}
+// sans horaires complets sur le téléphone : expliquer comment les avoir
+function offlineHelp() {
+  if (offlineStatus().pack && entitlement().ok) return '';
+  return '<p class="meta">Activez « Horaires hors ligne » dans Réglages, avec du réseau, pour consulter tous les départs sans connexion.</p>';
 }
 
 function depRow(x) {
@@ -1117,7 +1181,12 @@ function drawRouteResults() {
   layers.highlight.clearLayers();
   if (!r.to) { drawDestinations(box); return; }
   if (!r.from) { box.innerHTML = ''; return; }
-  if (r.error) { box.innerHTML = `<p class="note">Calcul d’itinéraire indisponible (${esc(r.error)}). Réessayez dans un instant.</p>`; return; }
+  if (r.error) {
+    box.innerHTML = !offlineStatus().online || !navigator.onLine
+      ? '<p class="note">Les itinéraires demandent du réseau. Hors ligne, les prochains départs restent disponibles depuis chaque arrêt (onglet Lignes) et vos arrêts favoris.</p>'
+      : `<p class="note">Calcul d’itinéraire indisponible (${esc(r.error)}). Réessayez dans un instant.</p>`;
+    return;
+  }
   if (!d) { box.innerHTML = '<p class="empty">Recherche…</p>'; return; }
   const its = d.itineraries;
   const trip = tripFav();
@@ -1353,9 +1422,11 @@ function bindRouteFavs(box) {
     try {
       // arrêt enregistré avec une ligne : seulement les départs de cette ligne, dans le sens choisi
       const { lineOnly, dirOnly } = el.dataset;
-      const r = await fetch(depsUrl(el.dataset.deps, lineOnly ? { line: lineOnly, dir: dirOnly } : null)).then(x => x.json());
-      const deps = r.departures ?? [];
-      el.innerHTML = deps.length ? deps.slice(0, 3).map(depRow).join('') : '<p class="empty">Aucun départ prévu.</p>';
+      const only = lineOnly ? { line: lineOnly, dir: dirOnly } : null;
+      const r = await getDepartures(depsUrl(el.dataset.deps, only), el.dataset.deps, only);
+      const deps = liveDeps(r);
+      el.innerHTML = (r.offline?.source === 'snapshot' ? offlineNote(r, true) : '')
+        + (deps.length ? deps.slice(0, 3).map(depRow).join('') : '<p class="empty">Aucun départ prévu.</p>');
     } catch { el.innerHTML = '<p class="empty">Départs indisponibles.</p>'; }
   });
 }
@@ -1509,7 +1580,13 @@ function openFlex() {
 }
 
 // ---------- démarrage ----------
-const network = await fetch('/api/network').then(r => r.json());
+initOffline();
+// sans réseau : copie du service worker, sinon réseau gardé avec les horaires hors ligne
+const network = await fetch('/api/network').then(r => r.json()).catch(async () => {
+  const n = await cachedNetwork();
+  if (!n) { $('#view-route').innerHTML = '<p class="note">Pas de réseau, et l’app n’a pas encore été ouverte avec une connexion sur cet appareil.</p>'; throw new Error('hors ligne'); }
+  return n;
+});
 state.network = network;
 network.lines.forEach(l => state.lineById.set(l.id, l));
 network.stations.forEach(s => state.stationById.set(String(s.id), s));

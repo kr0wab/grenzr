@@ -190,3 +190,15 @@ export const DISTRIFLEX = {
     { label: 'App Android', url: 'https://play.google.com/store/search?q=DistriFlex&c=apps' },
   ],
 };
+
+// Mode hors ligne : horaires complets gardés sur le téléphone (voir server/offline.mjs et public/offline.js).
+// - access 'free' : tout le monde reçoit une autorisation (jeton signé), sans paiement.
+// - access 'paid' : le jeton n'est plus délivré librement ; il faudra le brancher sur un paiement
+//   (Stripe, Google Play…). Le paquet d'horaires exige alors un jeton valide.
+// Le jeton est signé avec OFFLINE_TOKEN_SECRET : obligatoire en mode payant (sinon chaque instance
+// Cloud Run aurait sa propre clé et refuserait les jetons des autres).
+export const OFFLINE = {
+  access: process.env.OFFLINE_ACCESS === 'paid' ? 'paid' : 'free',
+  tokenDays: 30,   // durée d'un jeton ; renouvelé en ligne une semaine avant la fin
+  graceDays: 30,   // après expiration, le téléphone garde l'accès hors ligne ce temps-là (pas de coupure en Suisse)
+};

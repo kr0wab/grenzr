@@ -495,3 +495,17 @@ button { font: inherit; color: inherit; cursor: pointer; }
 :root[data-theme="light"] .map-toast { background: rgba(255,255,255,.97); box-shadow: 0 4px 16px rgba(19,33,44,.18); }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, -8px); } }
 @media (prefers-reduced-motion: reduce) { .map-toast { animation: none; } }
+
+/* mode hors ligne : bandeau sous les onglets, rappel au-dessus des départs, réglage */
+.offline-banner { margin: 0 16px 8px; padding: 8px 12px; border-radius: 12px; background: var(--chip); color: var(--ink);
+  font-size: .8rem; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.offline-banner[hidden] { display: none; }
+.offline-banner::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--warm); }
+.offline-note { margin: 0 0 8px; font-size: .78rem; font-weight: 600; color: var(--warm); }
+.fav-deps .offline-note { margin: 2px 2px 4px; font-size: .72rem; }
+.offline-actions { margin: 8px 2px 0; }
+.link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--accent-text); font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.link-btn:disabled { opacity: .5; cursor: default; }
+.theme-switch:has(.switch:disabled) { cursor: default; opacity: .7; }
+#offline-settings + h2 { margin-top: 18px; }
+#offline-settings > .meta:last-child { margin-top: 8px; }

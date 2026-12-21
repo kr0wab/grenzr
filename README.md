@@ -57,7 +57,10 @@ npm run build-data -- --refresh
 | `scripts/ch-gtfs.mjs` | Extraction en flux des trams et trains depuis le GTFS national suisse, découpe géographique, compactage sur 90 jours |
 | `scripts/osm-pbf.mjs` | Lecture des extraits OpenStreetMap .osm.pbf : relations d'itinéraire et géométrie de leurs chemins |
 | `scripts/enrich.mjs` | Communes et pays des arrêts, tracés OSM (avec cache `data/cache/`) |
-| `server/departures.mjs` | Prochains départs : horaires théoriques + GTFS-RT Distribus |
+| `public/lib/schedule.js` | Calcul des prochains départs à partir des horaires, partagé par le serveur et le téléphone (hors ligne) |
+| `server/departures.mjs` | Prochains départs : `schedule.js` + GTFS-RT Distribus et Fluo 68 |
+| `server/offline.mjs` | Mode hors ligne : autorisation (jeton signé) et paquet d'horaires |
+| `public/offline.js`, `public/sw.js` | Mode hors ligne côté téléphone : horaires dans IndexedDB, service worker |
 | `server/mobility.mjs` | Agrégation GBFS (Velospot, Vélo Fluo, Citiz), cache 60 s |
 | `server/server.mjs` | Fichiers statiques et API |
 | `public/` | Front : carte Leaflet, lignes, arrêts, vélos & autos, infos |
@@ -69,7 +72,40 @@ npm run build-data -- --refresh
 - `GET /api/mobility` : stations de vélos et d'autopartage côté France et Allemagne, avec la disponibilité.
 - `GET /api/ch-board?id=<id>` : tableau transport.opendata.ch. Seuls deux tableaux sont autorisés : la gare de Saint-Louis (TER) et l'EuroAirport (bus 50).
 
+- `GET /api/offline/status` : réglage (`free` ou `paid`), version et taille du paquet d'horaires.
+- `GET /api/offline/token` : autorisation hors ligne (jeton signé). Délivrée à tous en mode `free` ; en mode `paid`, seulement renouvelée (402 sans abonnement).
+- `GET /api/offline/pack` : réseau + horaires complets (~230 Ko en brotli), avec `ETag`. En mode `paid`, exige `Authorization: Bearer <jeton>`.
+
 - `GET /api/health` : réponse immédiate, sans appel externe ; sert au ping de maintien en éveil.
+
+## Mode hors ligne
+
+En Suisse, beaucoup de frontaliers français n'ont pas de réseau mobile. L'app fonctionne donc sans connexion, à deux niveaux.
+
+**Pour tous, toujours gratuit** (`public/sw.js`) :
+- l'app s'ouvre sans réseau (service worker) ;
+- les derniers départs consultés restent affichés, avec leur heure de consultation ;
+- les tuiles de carte déjà vues sont gardées (1 500 au plus, environ 25 Mo).
+
+**Avec l'autorisation hors ligne** (`public/offline.js`) :
+- tous les horaires (~230 Ko) sont gardés dans IndexedDB et mis à jour quand la version change (vérification toutes les 6 h au plus) ;
+- sans réseau, ou si le réseau ne répond pas en 4 s, les départs sont calculés sur le téléphone, avec le même code que le serveur (`public/lib/schedule.js`), sans les retards en direct ;
+- un bandeau « Hors ligne » s'affiche, et une alerte apparaît quand les horaires connus d'une ligne sont dépassés (le GTFS Fluo 68 est publié par mois) ;
+- l'usager peut couper le téléchargement dans Réglages › Hors ligne.
+
+Les itinéraires (Transitous), les vélos et autos et les positions des véhicules demandent du réseau.
+
+### Rendre le mode hors ligne payant
+
+L'autorisation est un jeton signé (HMAC-SHA256) qui contient sa date de fin (30 jours). Le téléphone lit cette date sans réseau. Un délai de grâce de 30 jours évite toute coupure en Suisse quand l'abonnement arrive à échéance. Le serveur vérifie la signature quand il envoie le paquet.
+
+- Aujourd'hui, avec `OFFLINE_ACCESS=free` (par défaut), tout le monde reçoit un jeton.
+- Pour passer au payant :
+  1. définir `OFFLINE_ACCESS=paid` et `OFFLINE_TOKEN_SECRET` (identique sur toutes les instances Cloud Run, à stocker dans Secret Manager) ;
+  2. délivrer le jeton après paiement avec `issueToken({ source: 'stripe' })` (`server/offline.mjs`).
+
+  Rien ne change dans l'app : sans jeton, elle garde le niveau gratuit, et Réglages indique que la fonction est réservée aux abonnés.
+- Les horaires sont des données ouvertes : ce verrou protège l'usage courant, pas contre quelqu'un qui irait chercher les données à la source. Ce qui est vendu, c'est le service.
 
 ## Mise en ligne (Google Cloud)
 

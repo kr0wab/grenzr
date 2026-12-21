@@ -12,6 +12,7 @@ import { distriflex } from './distriflex.mjs';
 import { route, geocode } from './route.mjs';
 import { PASS_COVER } from './fares.mjs';
 import { alertIndex, alertsSummary, publicAlert, tripAlerts } from './alerts.mjs';
+import { offlineApi } from './offline.mjs';
 
 const PORT = Number(process.env.PORT ?? 3000);
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -65,6 +66,7 @@ async function api(req, res, url) {
   // ping de maintien en éveil (Cloud Scheduler) : réponse immédiate, aucun appel externe
   if (p === '/api/health') return json(res, 200, { ok: true, uptime: Math.round(process.uptime()) });
   if (p === '/api/network') return json(res, 200, network);
+  if (p.startsWith('/api/offline/')) return offlineApi(req, res, p, json);
   if (p === '/api/departures') {
     const idx = stationIndex(url.searchParams.get('station'));
     if (idx < 0) return json(res, 404, { error: 'Arrêt inconnu' });
@@ -123,7 +125,8 @@ async function serveStatic(res, pathname) {
     try {
       const body = await readFile(file);
       const type = TYPES[extname(file)] ?? 'application/octet-stream';
-      return /^(text|application\/json|image\/svg)/.test(type) ? send(res, 200, { 'Content-Type': type }, body)
+      const hdr = { 'Content-Type': type, ...(rel === 'sw.js' ? { 'Cache-Control': 'no-cache' } : {}) };
+      return /^(text|application\/json|image\/svg)/.test(type) ? send(res, 200, hdr, body)
         : (res.writeHead(200, { 'Content-Type': type }), res.end(body));
     } catch { /* essaie le préfixe suivant */ }
   }

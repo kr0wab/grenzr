@@ -1,7 +1,7 @@
 import { PASSES, loadPasses, savePasses, passById } from './settings.js';
 import { loadFavs, saveFavs, favKey, isFav, addFav, tripPlace } from './favorites.js';
 import { PRACTICAL, DISCOVER } from './destinations.js';
-import { initOffline, getDepartures, onOfflineChange, offlineStatus, entitlement, offlineEnabled, setOfflineEnabled, sync as syncOffline, cachedNetwork } from './offline.js';
+import { initOffline, getDepartures, onOfflineChange, offlineStatus, entitlement, offlineEnabled, setOfflineEnabled, cachedNetwork } from './offline.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -309,50 +309,82 @@ async function drawTrafficInfo() {
 // prix recalculés avec les nouveaux abonnements si des itinéraires sont déjà affichés
 const refreshRoutePrices = () => { if (state.route?.data) search(); };
 
-// ---------- réglages : abonnements de l'usager (mémorisés dans le navigateur) + crédits ----------
+// ---------- réglages : liste courte, favoris et abonnements en sous-pages ----------
+const SET_ICONS = {
+  fav: 'M12 3.6l2.6 5.3 5.8.85-4.2 4.1 1 5.8L12 16.9l-5.2 2.75 1-5.8-4.2-4.1 5.8-.85z',
+  pass: 'M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4zM14 6v12',
+  dark: 'M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z',
+  offline: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+};
+const setIco = k => `<span class="set-ico">${svgIco(SET_ICONS[k])}</span>`;
+const SWISS_FLAG = '<svg class="ch-flag" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="6" fill="#DA291C"/><path d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z" fill="#fff"/></svg>';
 function renderSettings() {
+  const favs = favList().length, passes = loadPasses().filter(passById).length;
+  const st = offlineStatus(), ent = entitlement();
+  const locked = st.access === 'paid' && !ent.ok, on = offlineEnabled() && !locked;
+  const size = `${Math.round((st.pack?.size ?? 230_000) / 1024)} Ko`;
+  const row = (id, ico, title, sub) => `<li><button class="row" id="${id}">${ico}
+      <span class="txt"><span class="title">${title}</span>${sub ? `<span class="sub">${sub}</span>` : ''}</span>
+      <span class="chev" aria-hidden="true">›</span></button></li>`;
+  $('#view-settings').innerHTML = `
+    <ul class="list settings-list">
+      ${row('open-favs', setIco('fav'), 'Mes favoris', favs ? `${favs} favori${favs > 1 ? 's' : ''}` : '')}
+      ${row('open-passes', setIco('pass'), 'Mes abonnements', passes ? `${passes} abonnement${passes > 1 ? 's' : ''}` : '')}
+      <li><label class="theme-switch">${setIco('dark')}<span class="txt"><span class="title">Mode sombre</span></span>
+        <input type="checkbox" role="switch" class="switch" id="theme-toggle" ${isDark() ? 'checked' : ''}></label></li>
+      <li><label class="theme-switch">${setIco('offline')}<span class="txt"><span class="title">Mode hors ligne</span><span class="sub" id="offline-sub">${offlineSub()}</span></span>
+        <input type="checkbox" role="switch" class="switch" id="offline-toggle" ${on ? 'checked' : ''} ${locked ? 'disabled' : ''}></label></li>
+      <li class="ch-tip">${SWISS_FLAG}<span>En Suisse sans forfait ? Téléchargez les horaires sur votre appareil (${size}).</span></li>
+      ${row('open-credits', `<span class="set-ico">${gSvg('about-g')}</span>`, 'À propos et crédits', '')}
+    </ul>`;
+  const v = $('#view-settings');
+  v.querySelector('#open-favs').addEventListener('click', () => openFavSettings());
+  v.querySelector('#open-passes').addEventListener('click', () => openPassSettings());
+  v.querySelector('#open-credits').addEventListener('click', () => openCredits());
+  v.querySelector('#theme-toggle').addEventListener('change', e => setTheme(e.target.checked ? 'dark' : 'light'));
+  v.querySelector('#offline-toggle').addEventListener('change', e => setOfflineEnabled(e.target.checked));
+}
+
+// Réglages › Mes favoris (retour : Réglages)
+function openFavSettings() {
+  const d = openDetail('<h3>Mes favoris</h3><div id="fav-settings"></div>');
+  drawFavSettings(d);
+}
+function drawFavSettings(d = $('#view-detail')) {
+  const box = d.querySelector('#fav-settings');
+  if (!box) return;
+  box.innerHTML = favSettingsHtml();
+  bindFavSettings(box);
+}
+
+// Réglages › Mes abonnements
+function openPassSettings() {
+  const d = openDetail('<h3>Mes abonnements</h3><p class="meta">Indiquez vos abonnements : les prix des trajets en tiennent compte.</p><div id="pass-settings"></div>');
+  drawPassSettings(d);
+}
+function drawPassSettings(d = $('#view-detail')) {
+  const box = d.querySelector('#pass-settings');
+  if (!box) return;
   const mine = loadPasses().filter(passById);
   const options = PASSES.map(g => {
     const free = g.items.filter(p => !mine.includes(p.id));
     return free.length ? `<optgroup label="${esc(g.group)}">${free.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</optgroup>` : '';
   }).join('');
-  $('#view-settings').innerHTML = `
-    ${favSettingsHtml()}
-    <h2>Mes abonnements</h2>
-    <p class="meta">Indiquez vos abonnements : les prix des trajets en tiennent compte.</p>
+  box.innerHTML = `
     ${mine.length ? `<ul class="list pass-list">${mine.map(id => { const p = passById(id); return `
       <li class="pass"><span class="txt"><span class="title">${esc(p.name)}</span><span class="sub">${esc(p.sub)}</span></span>
         <button class="pass-remove" data-remove="${esc(id)}" aria-label="Retirer ${esc(p.name)}" title="Retirer">×</button></li>`; }).join('')}</ul>`
-      : ''}
+      : '<p class="pass-empty">Aucun abonnement.</p>'}
     ${options ? `<form class="pass-add">
       <select class="search" aria-label="Abonnement à ajouter"><option value="">Choisir un abonnement…</option>${options}</select>
-      <button type="submit" class="pass-add-btn" disabled>Ajouter</button></form>` : ''}
-    <h2>Hors ligne</h2>
-    <div id="offline-settings">${offlineSettingsHtml()}</div>
-    <h2>Affichage</h2>
-    <label class="theme-switch"><span><span class="title">Mode sombre</span><span class="sub">Carte et interface sombres</span></span>
-      <input type="checkbox" role="switch" class="switch" id="theme-toggle" ${isDark() ? 'checked' : ''}></label>
-    <h2>À propos</h2>
-    <ul class="list"><li><button class="row" id="open-credits">${gSvg('about-g')}
-      <span class="txt"><span class="title">À propos et crédits</span></span>
-      <span class="chev" aria-hidden="true">›</span></button></li></ul>`;
-  const v = $('#view-settings');
-  v.querySelector('#open-credits').addEventListener('click', () => openCredits());
-  bindFavSettings(v);
-  bindOfflineSettings(v);
-  v.querySelector('#theme-toggle').addEventListener('change', e => setTheme(e.target.checked ? 'dark' : 'light'));
-  v.querySelectorAll('[data-remove]').forEach(b => b.addEventListener('click', () => {
-    savePasses(loadPasses().filter(id => id !== b.dataset.remove)); renderSettings(); refreshRoutePrices();
-  }));
-  const form = v.querySelector('.pass-add');
+      <button type="submit" class="pass-add-btn" disabled>Ajouter</button></form>` : ''}`;
+  const changed = ids => { savePasses(ids); drawPassSettings(d); refreshRoutePrices(); };
+  box.querySelectorAll('[data-remove]').forEach(b => b.addEventListener('click', () => changed(loadPasses().filter(id => id !== b.dataset.remove))));
+  const form = box.querySelector('.pass-add');
   if (form) {
     const sel = form.querySelector('select'), btn = form.querySelector('button');
     sel.addEventListener('change', () => { btn.disabled = !sel.value; });
-    form.addEventListener('submit', e => {
-      e.preventDefault();
-      if (!sel.value) return;
-      savePasses([...loadPasses(), sel.value]); renderSettings(); refreshRoutePrices();
-    });
+    form.addEventListener('submit', e => { e.preventDefault(); if (sel.value) changed([...loadPasses(), sel.value]); });
   }
 }
 
@@ -360,25 +392,15 @@ function renderSettings() {
 // Avec l'autorisation (gratuite pour l'instant) : tous les horaires sur le téléphone.
 // Sans elle (mode payant, pas d'abonnement) : seulement les derniers départs consultés.
 const longDate = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeZone: 'Europe/Paris' });
-function offlineSettingsHtml() {
-  const st = offlineStatus(), ent = entitlement(), on = offlineEnabled();
-  const locked = st.access === 'paid' && !ent.ok;
-  let sub;
-  if (locked) sub = 'Réservé aux abonnés. Sans abonnement, les derniers départs consultés restent visibles sans réseau.';
-  else if (!on) sub = 'Désactivé : seuls les derniers départs consultés restent visibles sans réseau.';
-  else if (st.syncing) sub = 'Téléchargement des horaires…';
-  else if (st.pack) sub = `Tous les arrêts, sans réseau · horaires du ${esc(longDate.format(new Date(st.pack.generatedAt)))}${st.pack.size ? ` · ${Math.round(st.pack.size / 1024)} Ko` : ''}`;
-  else if (st.error) sub = `Téléchargement impossible (${esc(st.error)}). Réessayez avec du réseau.`;
-  else sub = 'Les horaires seront téléchargés à la prochaine connexion (environ 250 Ko).';
-  return `<label class="theme-switch"><span><span class="title">Horaires hors ligne</span><span class="sub">${sub}</span></span>
-      <input type="checkbox" role="switch" class="switch" id="offline-toggle" ${on && !locked ? 'checked' : ''} ${locked ? 'disabled' : ''}></label>
-    ${on && !locked && st.pack ? `<p class="meta offline-actions"><button type="button" class="link-btn" id="offline-refresh" ${st.syncing ? 'disabled' : ''}>Vérifier les mises à jour</button>
-      ${ent.inGrace ? ' · Autorisation à renouveler : reconnectez-vous' : ''}</p>` : ''}
-    <p class="meta">Pratique en Suisse sans forfait : les départs sont calculés sur votre téléphone (sans les retards en direct). Les itinéraires, vélos et autos demandent du réseau.</p>`;
-}
-function bindOfflineSettings(v) {
-  v.querySelector('#offline-toggle')?.addEventListener('change', e => setOfflineEnabled(e.target.checked));
-  v.querySelector('#offline-refresh')?.addEventListener('click', () => syncOffline({ force: true }));
+// état du mode hors ligne, sous l'interrupteur de Réglages
+function offlineSub() {
+  const st = offlineStatus(), ent = entitlement();
+  if (st.access === 'paid' && !ent.ok) return 'Réservé aux abonnés';
+  if (!offlineEnabled()) return 'Désactivé';
+  if (st.syncing) return 'Téléchargement des horaires…';
+  if (st.pack) return `Horaires du ${esc(longDate.format(new Date(st.pack.generatedAt)))}${ent.inGrace ? ' · reconnectez-vous pour renouveler' : ''}`;
+  if (st.error) return 'Téléchargement impossible, réessayez avec du réseau';
+  return 'Téléchargement à la prochaine connexion';
 }
 // bandeau « Hors ligne » sous les onglets, et réglages tenus à jour pendant un téléchargement
 function renderOfflineState(st) {
@@ -387,8 +409,8 @@ function renderOfflineState(st) {
     b.hidden = st.online;
     b.textContent = st.pack && entitlement().ok ? 'Hors ligne · horaires théoriques, sans retards en direct' : 'Hors ligne · seuls les derniers départs consultés sont disponibles';
   }
-  const box = $('#offline-settings');
-  if (box) { box.innerHTML = offlineSettingsHtml(); bindOfflineSettings(box); }
+  const sub = $('#offline-sub');
+  if (sub) sub.innerHTML = offlineSub();
 }
 onOfflineChange(renderOfflineState);
 
@@ -1557,6 +1579,7 @@ function refreshFavViews() {
   drawLineFavs();
   if (state.activeTab === 'route' && !state.route.to) drawRouteResults();
   if (state.activeTab === 'settings' && !$('#view-settings').hidden) renderSettings();
+  drawFavSettings();   // sous-page Réglages › Mes favoris, si elle est ouverte
 }
 
 // onglet Lignes : groupe « Favoris » en premier (la ligne reste aussi dans son groupe)
@@ -1631,8 +1654,7 @@ function favSettingsHtml() {
           </span></li>`; }).join('')}</ul>` : '';
   };
   const any = favList().length;
-  return `<h2>Mes favoris</h2>
-    ${any ? `${group('trip', 'Mes trajets')}${group('stop', 'Mes arrêts')}${group('line', 'Mes lignes')}`
+  return `${any ? `${group('trip', 'Mes trajets')}${group('stop', 'Mes arrêts')}${group('line', 'Mes lignes')}`
       : '<p class="pass-empty">Aucun favori. Touchez ☆ sur un arrêt, une ligne ou un itinéraire pour l’ajouter.</p>'}`;
 }
 function bindFavSettings(v) {

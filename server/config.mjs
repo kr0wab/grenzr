@@ -1,4 +1,5 @@
 // Configuration partagée entre le script de build et le serveur.
+import BORDERS from './borders.json' with { type: 'json' };
 
 export const SOURCES = {
   distribusGtfs: 'https://transport.data.gouv.fr/resources/80437/download',
@@ -147,7 +148,15 @@ function inPolygon(lon, lat, poly) {
   }
   return inside;
 }
+// Pays d'un point : contours réels (server/borders.json, npm run borders) dans la zone et ses abords ;
+// au-delà (gares lointaines), l'ancienne règle approchée. Le cadre couvre la zone, le Leimental (tram 10) et les gares proches.
+export const BORDERS_BOX = { minLat: 47.44, maxLat: 47.78, minLon: 7.28, maxLon: 7.78 };
 export function countryOf(lat, lon) {
+  if (lat > BORDERS_BOX.minLat && lat < BORDERS_BOX.maxLat && lon > BORDERS_BOX.minLon && lon < BORDERS_BOX.maxLon) {
+    if (BORDERS.CH.some(r => inPolygon(lon, lat, r))) return 'CH';
+    if (BORDERS.FR.some(r => inPolygon(lon, lat, r))) return 'FR';
+    return 'DE';
+  }
   if (lon > 7.5888) return lat > 47.587 ? 'DE' : 'CH'; // rive droite : Weil/Lörrach au nord, Bâle/Riehen au sud
   return inPolygon(lon, lat, CH_WEST_OF_RHINE) ? 'CH' : 'FR';
 }

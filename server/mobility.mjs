@@ -63,8 +63,6 @@ export async function mobility() {
     if (r.status === 'fulfilled') { data.stations.push(...r.value.stations); data.freeVehicles.push(...r.value.freeVehicles); }
     else { data.errors.push({ provider: PROVIDERS[i].id, message: r.reason.message }); console.warn(PROVIDERS[i].id, r.reason.message); }
   });
-  // On ne garde pas les stations purement bâloises : seulement côté France / Allemagne
-  data.stations = data.stations.filter(s => s.country !== 'CH');
   cache = { at: Date.now(), data };
   return data;
 }

@@ -122,7 +122,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .badge.mini { min-width: 1.9em; height: 1.45em; font-size: .66rem; padding: 0 .35em; border-radius: 999px; }
 .badge.mini.tram { border-radius: 999px; }
 .dir-switch { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 18px; }
-.dir-switch button { border: 0; background: var(--chip); color: var(--ink); border-radius: 999px; padding: 7px 12px; font-size: .82rem; font-weight: 600; }
+.dir-switch button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: var(--chip); color: var(--ink); border-radius: 999px; padding: 7px 12px; font-size: .82rem; font-weight: 600; }
+.dir-switch .dir-arrow { flex: none; }
 .dir-switch button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 
 .card { background: var(--card); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 12px; }
@@ -579,3 +580,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .ch-tip { display: flex; align-items: center; gap: 12px; padding: 2px 14px 6px; font-size: .8rem; line-height: 1.4; color: var(--muted); }
 .ch-flag { flex: none; width: 18px; height: 18px; }
 .settings-list .theme-switch .title { font-weight: 600; }
+/* vue éloignée : stations de vélos et d’autopartage en simples points */
+.mobility-dot { display: none; position: absolute; left: 10px; top: 10px; width: 8px; height: 8px; border-radius: 50%; border: 1px solid #fff; box-sizing: border-box; }
+.mobility-far .mobility-pin { filter: none; }
+.mobility-far .mobility-pin svg, .mobility-far .mobility-pin .mobility-count { display: none; }
+.mobility-far .mobility-pin .mobility-dot { display: block; }
+.velospot-search { margin-top: 10px; }
+.search-box { position: relative; }
+.search-box .search { padding-right: 40px; }
+.search-ico { position: absolute; right: 13px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.search-box .search:not(:placeholder-shown) + .search-ico { display: none; }
+#velospot-search-results { margin-top: 8px; }
+#velospot-search-results :is(.meta, .empty) { padding: 4px 2px; }

@@ -6,6 +6,11 @@ import { initOffline, getDepartures, onOfflineChange, offlineStatus, entitlement
 const $ = (sel, el = document) => el.querySelector(sel);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const timeFmt = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
+// loupe à droite des champs de recherche (masquée dès qu'on tape : la croix d'effacement prend la place)
+// Flèche des pastilles de sens : dessinée (le « → » de Lexend est petit et décentré)
+const DIR_ARROW = '<svg class="dir-arrow" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8h9.5M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const dirPill = label => `${DIR_ARROW}<span>${esc(String(label).replace(/^→\s*/, ''))}</span>`;
+const SEARCH_ICO = '<svg class="search-ico" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>';
 const FLAGS = { FR: '', CH: 'CH', DE: 'DE' };
 const flag = c => (FLAGS[c] ? `<span class="flag" title="${c === 'CH' ? 'Suisse' : 'Allemagne'}">${FLAGS[c]}</span>` : '');
 // « 603 » s'affiche « 60 » en petit + « 3 » en grand : les lignes 60x se lisent comme 3, 4, 8 du réseau
@@ -178,7 +183,12 @@ map.on('zoomend', syncStopDots);
 syncStopDots();
 // pastilles « vélos / autos disponibles » sur les pictos : seulement de près, pour ne pas charger la carte
 const MOBILITY_COUNT_ZOOM = 15;
-const syncMobilityCounts = () => map.getContainer().classList.toggle('show-mobility-counts', map.getZoom() >= MOBILITY_COUNT_ZOOM);
+// vue éloignée (zoom 14 et moins) : stations de vélos et d’autopartage réduites à un point de la couleur du service (300+ à Bâle)
+const MOBILITY_DOT_ZOOM = 14;
+const syncMobilityCounts = () => {
+  map.getContainer().classList.toggle('show-mobility-counts', map.getZoom() >= MOBILITY_COUNT_ZOOM);
+  map.getContainer().classList.toggle('mobility-far', map.getZoom() <= MOBILITY_DOT_ZOOM);
+};
 map.on('zoomend', syncMobilityCounts);
 syncMobilityCounts();
 const layerControl = L.control.layers(null, { 'Lignes': layers.lines, 'Arrêts': layers.stations, 'Vélos & autos': layers.mobility }, { collapsed: true }).addTo(map);
@@ -266,7 +276,7 @@ function renderLines() {
       </button></li>`).join('')}
     </ul>`;
   $('#view-lines').innerHTML = `
-    <input class="search" id="stop-search" type="search" placeholder="Rechercher un arrêt…" autocomplete="off">
+    <div class="search-box"><input class="search" id="stop-search" type="search" placeholder="Rechercher un arrêt…" autocomplete="off">${SEARCH_ICO}</div>
     <ul class="list" id="stop-results"></ul>
     <div id="line-favs"></div>
     ${group('bus', 'Bus')}
@@ -520,7 +530,7 @@ function openLine(id, dirIdx = 0, { keepView = false, back = null } = {}) {
     <p class="meta">${esc(l.operator)} · ${({ tram: 'Tram', train: 'Train', bus: 'Bus' })[l.mode] ?? 'Bus'}${l.realtime ? ' · temps réel' : ' · horaires théoriques'}</p>
     ${l.note ? `<div class="note">${esc(l.note)}</div>` : ''}
     <div id="line-alerts"></div>
-    <div class="dir-switch">${l.directions.map((d, i) => `<button data-dir="${i}" aria-pressed="${i === dirIdx}">→ ${esc(l.dirLabels?.[i] ?? stations[d.at(-1)].name)}</button>`).join('')}</div>
+    <div class="dir-switch">${l.directions.map((d, i) => `<button data-dir="${i}" aria-pressed="${i === dirIdx}" aria-label="Vers ${esc(l.dirLabels?.[i] ?? stations[d.at(-1)].name)}">${dirPill(l.dirLabels?.[i] ?? stations[d.at(-1)].name)}</button>`).join('')}</div>
     <ol class="stops" style="--c:#${l.color}">${dir.map((i, k) => {
       // commune affichée seulement quand elle change (séparateur avec le nom, et le pays)
       const s = stations[i], prev = k ? stations[dir[k - 1]] : null;
@@ -600,7 +610,7 @@ async function openStation(id, { back = null, line = null, dir = null, at = null
     const l = dirLine && state.lineById.get(dirLine);
     const dirs = l ? l.directions.map((stops, i) => ({ i, k: stops.indexOf(stIdx) })).filter(x => x.k >= 0 && x.k < l.directions[x.i].length - 1).map(x => x.i) : [];
     bar.hidden = dirs.length < 2;
-    bar.innerHTML = dirs.length < 2 ? '' : dirs.map(i => `<button type="button" data-dirf="${i}" aria-pressed="${only?.dir === i}">${esc(favDirLabel({ line: dirLine, dir: i }))}</button>`).join('');
+    bar.innerHTML = dirs.length < 2 ? '' : dirs.map(i => `<button type="button" data-dirf="${i}" aria-pressed="${only?.dir === i}">${dirPill(favDirLabel({ line: dirLine, dir: i }))}</button>`).join('');
     bar.querySelectorAll('[data-dirf]').forEach(b => b.addEventListener('click', () => {
       const dir = only?.dir === +b.dataset.dirf ? null : +b.dataset.dirf;
       // sens désélectionné sur un arrêt à une seule ligne : retour à l'arrêt sans filtre
@@ -870,30 +880,66 @@ const PICTOS = {
 };
 function mobilityPin(s) {
   const color = PROVIDER_COLORS[s.provider] ?? (s.kind === 'car' ? '#7c3aed' : '#0f766e');
-  return `<div class="mobility-pin"><svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true">
+  return `<div class="mobility-pin ${s.kind}"><span class="mobility-dot" style="background:${color}"></span><svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true">
     <circle cx="14" cy="14" r="13" fill="${color}" stroke="#fff" stroke-width="2"/>
     <g fill="none" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">${PICTOS[s.kind] ?? PICTOS.bike}</g>
   </svg><span class="mobility-count" style="color:${color};border-color:${color}">${s.available ?? '?'}</span></div>`;
 }
 const cleanName = n => n.replace(/\s+-\s+Basel$/, '');
 
-function renderMobility() {
-  const el = $('#view-mobility');
-  if (!mobilityData) { el.innerHTML = '<p class="empty">Chargement…</p>'; return; }
-  const byProv = Map.groupBy(mobilityData.stations, s => s.providerLabel);
-  el.innerHTML = [...byProv].map(([label, list]) => `
-    <h2>${esc(label)}</h2>
-    <p class="meta">${esc(list[0].note ?? '')}</p>
-    <ul class="list">${list.map(s => `
-      <li><button class="row" data-lat="${s.lat}" data-lon="${s.lon}">
+
+// Liste Vélos & autos : Citiz, Vélo Fluo, puis Velospot (seulement Huningue, les autres par recherche)
+const PROVIDER_ORDER = ['citiz', 'velo-fluo', 'velospot'];
+function mobilityRow(s) {
+  return `<li><button class="row" data-lat="${s.lat}" data-lon="${s.lon}">
         <span class="mob-pin ${s.kind} ${s.provider}">${s.available ?? '?'}</span>
         <span class="txt"><span class="title">${esc(cleanName(s.name))} ${flag(s.country)}</span>
         <span class="sub">${s.available ?? '?'} ${s.kind === 'car' ? 'voiture(s)' : 'vélo(s)'} disponible(s)</span></span>
-      </button></li>`).join('')}</ul>`).join('')
+      </button></li>`;
+}
+const searchBox = (id, label, placeholder = 'Chercher une station') => `<div class="search-box velospot-search"><input class="search" id="${id}" type="search" autocomplete="off"
+        placeholder="${placeholder}" aria-label="${label}">${SEARCH_ICO}</div>
+      <ul class="list" id="${id}-results"></ul>`;
+// Recherche (2 lettres min., sans accents, 20 résultats) branchée sur un champ de la liste
+function bindSearch(el, id, items, text, row, query, empty = 'Aucune station trouvée.') {
+  const input = el.querySelector('#' + id);
+  if (!input) return;
+  const out = el.querySelector(`#${id}-results`);
+  const search = () => {
+    const q = fold(input.value.trim());
+    if (q.length < 2) { out.innerHTML = ''; return; }
+    const hits = items.filter(x => fold(text(x)).includes(q));
+    out.innerHTML = hits.length ? hits.slice(0, 20).map(row).join('') + (hits.length > 20 ? `<li class="meta">+ ${hits.length - 20} autres : précisez la recherche</li>` : '')
+      : `<li class="empty">${empty}</li>`;
+  };
+  input.addEventListener('input', search);
+  // rafraîchissement des disponibilités (toutes les minutes) : la recherche en cours est gardée
+  if (query) { input.value = query; search(); }
+}
+function renderMobility() {
+  const el = $('#view-mobility');
+  if (!mobilityData) { el.innerHTML = '<p class="empty">Chargement…</p>'; return; }
+  const byName = (a, b) => cleanName(a.name).localeCompare(cleanName(b.name), 'fr');
+  const groups = Map.groupBy(mobilityData.stations, s => s.provider);
+  // saisie en cours dans la recherche : pas de réaffichage (le clavier se fermerait)
+  if (document.activeElement?.id === 'velospot-search') return;
+  const query = el.querySelector('#velospot-search')?.value ?? '';
+  el.innerHTML = PROVIDER_ORDER.filter(p => groups.has(p)).map(p => {
+    const list = groups.get(p).sort(byName);
+    const head = `<h2>${esc(list[0].providerLabel)}</h2><p class="meta">${esc(list[0].note ?? '')}</p>`;
+    if (p !== 'velospot') return `${head}<ul class="list">${list.map(mobilityRow).join('')}</ul>`;
+    // Velospot : plus de 300 stations à Bâle ; on montre celles côté France, le reste se cherche par nom
+    const near = list.filter(s => s.country === 'FR');
+    return `${head}<ul class="list">${near.map(mobilityRow).join('')}</ul>
+      ${searchBox('velospot-search', 'Chercher une station Velospot')}`;
+  }).join('')
     + (mobilityData.freeVehicles.length ? `<p class="meta">+ ${mobilityData.freeVehicles.length} vélo(s) Velospot en flotte libre côté France/Allemagne (sur la carte).</p>` : '')
     + (mobilityData.errors.length ? `<div class="note">Indisponible : ${mobilityData.errors.map(e => esc(e.provider)).join(', ')}</div>` : '')
     + `<p class="meta">Mis à jour à ${timeFmt.format(new Date(mobilityData.updatedAt))}</p>`;
-  el.querySelectorAll('[data-lat]').forEach(b => b.addEventListener('click', () => map.setView([+b.dataset.lat, +b.dataset.lon], 17)));
+  el.onclick = e => {
+    const b = e.target.closest('[data-lat]'); if (b) map.setView([+b.dataset.lat, +b.dataset.lon], 17);
+  };
+  bindSearch(el, 'velospot-search', (groups.get('velospot') ?? []).sort(byName), s => s.name, mobilityRow, query);
 }
 
 // ---------- véhicules en mouvement ----------

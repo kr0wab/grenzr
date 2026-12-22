@@ -120,6 +120,7 @@ async function serveStatic(res, pathname) {
   for (const [prefix, dir] of STATIC) {
     if (!pathname.startsWith(prefix)) continue;
     let rel = pathname.slice(prefix.length) || 'index.html';
+    if (rel === 'mentions-legales') rel += '.html';   // même adresse courte que sur Firebase Hosting (firebase.json)
     const file = normalize(join(dir, rel));
     if (!file.startsWith(dir)) break;
     try {

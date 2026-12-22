@@ -60,6 +60,7 @@ npm run build-data -- --refresh
 | `public/lib/schedule.js` | Calcul des prochains départs à partir des horaires, partagé par le serveur et le téléphone (hors ligne) |
 | `server/departures.mjs` | Prochains départs : `schedule.js` + GTFS-RT Distribus et Fluo 68 |
 | `server/offline.mjs` | Mode hors ligne : autorisation (jeton signé) et paquet d'horaires |
+| `public/mentions-legales.html` | Mentions légales et confidentialité : page `/mentions-legales`, aussi affichée dans l'app. À relire si un service tiers ou une donnée envoyée change, et avant tout passage au payant |
 | `public/offline.js`, `public/sw.js` | Mode hors ligne côté téléphone : horaires dans IndexedDB, service worker |
 | `server/mobility.mjs` | Agrégation GBFS (Velospot, Vélo Fluo, Citiz), cache 60 s |
 | `server/server.mjs` | Fichiers statiques et API |

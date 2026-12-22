@@ -325,6 +325,7 @@ const SET_ICONS = {
   pass: 'M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4zM14 6v12',
   dark: 'M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z',
   offline: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+  legal: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6',
 };
 const setIco = k => `<span class="set-ico">${svgIco(SET_ICONS[k])}</span>`;
 const SWISS_FLAG = '<svg class="ch-flag" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="6" fill="#DA291C"/><path d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z" fill="#fff"/></svg>';
@@ -346,11 +347,13 @@ function renderSettings() {
         <input type="checkbox" role="switch" class="switch" id="offline-toggle" ${on ? 'checked' : ''} ${locked ? 'disabled' : ''}></label></li>
       <li class="ch-tip">${SWISS_FLAG}<span>En Suisse sans forfait ? Téléchargez les horaires sur votre appareil (${size}).</span></li>
       ${row('open-credits', `<span class="set-ico">${gSvg('about-g')}</span>`, 'À propos et crédits', '')}
+      ${row('open-legal', setIco('legal'), 'Mentions légales et confidentialité', '')}
     </ul>`;
   const v = $('#view-settings');
   v.querySelector('#open-favs').addEventListener('click', () => openFavSettings());
   v.querySelector('#open-passes').addEventListener('click', () => openPassSettings());
   v.querySelector('#open-credits').addEventListener('click', () => openCredits());
+  v.querySelector('#open-legal').addEventListener('click', () => openLegal());
   v.querySelector('#theme-toggle').addEventListener('change', e => setTheme(e.target.checked ? 'dark' : 'light'));
   v.querySelector('#offline-toggle').addEventListener('change', e => setOfflineEnabled(e.target.checked));
 }
@@ -479,11 +482,29 @@ function openCredits() {
       </ul>
 
       <h2>Vie privée</h2>
-      <p>Aucun compte. Vos favoris, abonnements, préférences d’affichage et horaires hors ligne restent enregistrés sur votre appareil.</p>
+      <p>Aucun compte, aucune publicité. Vos favoris, préférences d’affichage et horaires hors ligne restent sur votre appareil.
+        Vos abonnements ne sont envoyés à notre serveur que pour calculer le prix d’un itinéraire.</p>
+      <p><a href="/mentions-legales" id="about-legal">Mentions légales et confidentialité</a></p>
 
       <p class="about-copyright">© ${copyrightYears()} Marc Wabnitz · ${ext('https://github.com/kr0wab/grenzr', 'Code source')} sous licence ${ext('https://www.gnu.org/licenses/agpl-3.0.html', 'AGPL-3.0')}<br>
         <span>Les données, cartes et photos restent sous leurs licences respectives (voir ci-dessus). Le nom et le logo Grenzr ne sont pas couverts par la licence du code.</span></p>
-    </div>`);
+    </div>`).querySelector('#about-legal').addEventListener('click', e => {
+    e.preventDefault();
+    openLegal({ label: 'À propos', go: openCredits });
+  });
+}
+
+// Mentions légales : contenu de la page /mentions-legales, affiché dans le volet (une seule source)
+async function openLegal(back = null) {
+  const d = openDetail('<div id="legal"><p class="meta">Chargement…</p></div>', back);
+  const box = d.querySelector('#legal');
+  try {
+    const res = await fetch('/mentions-legales.html');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    box.innerHTML = new DOMParser().parseFromString(await res.text(), 'text/html').querySelector('main').innerHTML;
+  } catch {
+    box.innerHTML = '<p class="meta">Page indisponible pour le moment. <a href="/mentions-legales">Ouvrir la page</a></p>';
+  }
 }
 
 // ---------- détails ----------

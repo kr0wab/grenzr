@@ -4,6 +4,7 @@
     "public": "public",
     "ignore": ["firebase.json", "**/.*", "maquette-*"],
     "rewrites": [
+      { "source": "/mentions-legales", "destination": "/mentions-legales.html" },
       { "source": "/api/**", "run": { "serviceId": "grenzr", "region": "europe-west9" } },
       { "source": "/vendor/**", "run": { "serviceId": "grenzr", "region": "europe-west9" } }
     ],

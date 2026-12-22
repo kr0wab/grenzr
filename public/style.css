@@ -592,3 +592,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .search-box .search:not(:placeholder-shown) + .search-ico { display: none; }
 #velospot-search-results { margin-top: 8px; }
 #velospot-search-results :is(.meta, .empty) { padding: 4px 2px; }
+
+/* ---------- mentions légales (page autonome /mentions-legales) ---------- */
+html:has(> .legal-page) { height: auto; overflow: auto; }
+.legal-page { height: auto; min-height: 100vh; overflow: auto; max-width: 680px; margin: 0 auto; padding: 20px 18px 48px; box-sizing: border-box; background: var(--surface); }
+.legal-page a { color: var(--accent-text); }
+.legal-page h3 { margin: 16px 0 6px; font-size: 1.35rem; line-height: 1.2; }
+.legal-page h2 { margin-bottom: 12px; font-size: .95rem; }

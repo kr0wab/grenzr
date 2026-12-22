@@ -12,7 +12,7 @@ const MAX_TILES = 1500;          // ~25 Mo : la région aux zooms habituels
 const NET_TIMEOUT = 3500;        // réseau « présent mais inutilisable » (une barre à la frontière) : on n'attend pas plus
 
 const PRECACHE = [
-  '/', '/index.html', '/style.css', '/manifest.json',
+  '/', '/index.html', '/mentions-legales.html', '/style.css', '/manifest.json',
   '/app.js', '/settings.js', '/favorites.js', '/destinations.js', '/info.js', '/offline.js', '/lib/schedule.js',
   '/vendor/leaflet/leaflet.js', '/vendor/leaflet/leaflet.css',
   '/vendor/leaflet/images/layers.png', '/vendor/leaflet/images/layers-2x.png',
@@ -80,6 +80,8 @@ self.addEventListener('fetch', e => {
 
   if (url.origin === self.location.origin) {
     const p = url.pathname;
+    // page à part : ne doit pas remplacer l'app, gardée sous la clé '/'
+    if (p === '/mentions-legales' || p === '/mentions-legales.html') return e.respondWith(networkFirst(req, SHELL, { key: '/mentions-legales.html' }));
     if (req.mode === 'navigate') return e.respondWith(networkFirst(req, SHELL, { key: '/' }));
     if (p === '/api/network' || p === '/api/distriflex') return e.respondWith(networkFirst(req, DATA));
     if (p === '/api/departures') return e.respondWith(networkFirst(req, DATA, { markCached: true }));

@@ -131,6 +131,11 @@ async function serveStatic(res, pathname) {
         : (res.writeHead(200, { 'Content-Type': type }), res.end(body));
     } catch { /* essaie le préfixe suivant */ }
   }
+  // page 404 pour une navigation, texte simple pour un fichier manquant (image, script…)
+  if (res.req.headers.accept?.includes('text/html')) {
+    const page = await readFile(join(ROOT, 'public/404.html')).catch(() => null);
+    if (page) return send(res, 404, { 'Content-Type': TYPES['.html'] }, page);
+  }
   res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
   res.end('Introuvable');
 }

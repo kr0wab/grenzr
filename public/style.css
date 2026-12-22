@@ -599,3 +599,14 @@ html:has(> .legal-page) { height: auto; overflow: auto; }
 .legal-page a { color: var(--accent-text); }
 .legal-page h3 { margin: 16px 0 6px; font-size: 1.35rem; line-height: 1.2; }
 .legal-page h2 { margin-bottom: 12px; font-size: .95rem; }
+
+/* ---------- page 404 ---------- */
+.not-found { display: grid; place-items: center; min-height: 100vh; min-height: 100dvh; height: auto; padding: 24px; box-sizing: border-box; background: var(--surface); text-align: center; }
+.not-found main { max-width: 420px; }
+.nf-g { width: 84px; height: 88px; color: var(--accent-text); }
+.nf-code { margin: 24px 0 6px; color: var(--muted); font-size: .85rem; font-weight: 600; }
+.not-found h1, .not-found h1 + p { text-wrap: balance; }
+.not-found h1 { margin: 0 0 10px; font-size: 1.5rem; line-height: 1.25; letter-spacing: -0.01em; color: var(--ink); }
+.not-found h1 + p { margin: 0 0 26px; color: var(--muted); line-height: 1.55; }
+.nf-home { display: inline-block; padding: 13px 24px; border-radius: 14px; background: var(--accent); color: var(--accent-ink); font-weight: 600; text-decoration: none; }
+.nf-home:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; }

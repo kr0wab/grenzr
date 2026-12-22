@@ -83,7 +83,7 @@ self.addEventListener('fetch', e => {
     // page à part : ne doit pas remplacer l'app, gardée sous la clé '/'
     if (p === '/mentions-legales' || p === '/mentions-legales.html') return e.respondWith(networkFirst(req, SHELL, { key: '/mentions-legales.html' }));
     // page de présentation : hors de l'app, elle ne doit pas prendre sa place dans la copie hors ligne
-    if (p.startsWith('/decouvrir')) return;
+    if (p.startsWith('/decouvrir') || p === '/sitemap.xml' || p === '/robots.txt') return;
     if (req.mode === 'navigate') return e.respondWith(networkFirst(req, SHELL, { key: '/' }));
     if (p === '/api/network' || p === '/api/distriflex') return e.respondWith(networkFirst(req, DATA));
     if (p === '/api/departures') return e.respondWith(networkFirst(req, DATA, { markCached: true }));

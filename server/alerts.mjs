@@ -2,12 +2,12 @@
 // Chaque alerte est rattachée à nos lignes, arrêts ou courses ; celles qui ne touchent pas notre réseau sont ignorées.
 // Rafraîchissement paresseux (à la demande), sans bloquer les réponses une fois le premier chargement fait.
 import GtfsRt from 'gtfs-realtime-bindings';
-import { SOURCES } from './config.mjs';
+import { SOURCES, USER_AGENT } from './config.mjs';
 import { network, timetable, lineById } from './departures.mjs';
 
 const { transit_realtime: RT } = GtfsRt;
 const SRC = SOURCES.alerts;
-const UA = { 'User-Agent': 'grenzr (infos trafic)' };
+const UA = { 'User-Agent': USER_AGENT };
 
 // ---------- index de notre réseau ----------
 const tripIdx = new Map();          // id de course (et ids fusionnés du GTFS suisse) → index

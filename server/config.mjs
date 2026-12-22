@@ -1,5 +1,9 @@
 // Configuration partagée entre le script de build et le serveur.
 import BORDERS from './borders.json' with { type: 'json' };
+import PKG from '../package.json' with { type: 'json' };
+
+// Identification auprès des services appelés ; Transitous demande un moyen de contact (adresse du dépôt)
+export const USER_AGENT = `grenzr/${PKG.version} (+https://github.com/kr0wab/grenzr)`;
 
 export const SOURCES = {
   distribusGtfs: 'https://transport.data.gouv.fr/resources/80437/download',

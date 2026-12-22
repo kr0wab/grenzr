@@ -1,5 +1,5 @@
 // Vélos et autopartage en temps réel (GBFS), limités à la zone de la webapp.
-import { SOURCES, inBbox, countryOf } from './config.mjs';
+import { SOURCES, USER_AGENT, inBbox, countryOf } from './config.mjs';
 
 const CONTACT = SOURCES.sharedmobilityContact;
 
@@ -16,7 +16,7 @@ const PROVIDERS = [
 const text = v => (Array.isArray(v) ? (v.find(t => t.language?.startsWith('fr')) ?? v[0])?.text : v);
 
 async function getJson(url, headers = {}) {
-  const res = await fetch(url, { headers: { 'User-Agent': 'grenzr/0.1', ...headers }, signal: AbortSignal.timeout(15_000) });
+  const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT, ...headers }, signal: AbortSignal.timeout(15_000) });
   if (!res.ok) throw new Error(`${url} → HTTP ${res.status}`);
   return res.json();
 }

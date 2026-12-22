@@ -2,10 +2,10 @@
 // Le navigateur passe par ce serveur : cache, User-Agent identifié, et rapprochement avec notre réseau
 // (pastilles, couleurs et noms de lignes, noms d'arrêts).
 import { network } from './departures.mjs';
-import { SOURCES } from './config.mjs';
+import { SOURCES, USER_AGENT } from './config.mjs';
 import { fare } from './fares.mjs';
 
-const UA = { 'User-Agent': 'grenzr/0.1 (prototype)' };
+const UA = { 'User-Agent': USER_AGENT };
 const PLAN_TTL = 60_000, GEOCODE_TTL = 10 * 60_000;
 const cache = new Map();
 async function cached(url, ttl) {

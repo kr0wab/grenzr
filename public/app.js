@@ -14,9 +14,34 @@ const SEARCH_ICO = '<svg class="search-ico" viewBox="0 0 24 24" width="18" heigh
 const FLAGS = { FR: '', CH: 'CH', DE: 'DE' };
 const flag = c => (FLAGS[c] ? `<span class="flag" title="${c === 'CH' ? 'Suisse' : 'Allemagne'}">${FLAGS[c]}</span>` : '');
 // « 603 » s'affiche « 60 » en petit + « 3 » en grand : les lignes 60x se lisent comme 3, 4, 8 du réseau
-const labelHtml = t => { const m = /^60(\d)$/.exec(t ?? ''); return m ? `<small>60</small>${m[1]}` : esc(t); };
-const badge = l => `<span class="badge ${l.mode}" style="background:#${l.color};color:#${l.textColor}">${labelHtml(l.label ?? l.code ?? l.line)}</span>`;
-const miniBadge = l => `<span class="badge mini ${l.mode}" title="Correspondance ${esc(l.label)}" style="background:#${l.color};color:#${l.textColor}">${labelHtml(l.label)}</span>`;
+const labelHtml = t => { const m = /^60(\d)$/.exec(t ?? ''); return m ? `<span class="sr-only">${t}</span><small aria-hidden="true">60</small><span aria-hidden="true">${m[1]}</span>` : esc(t); };
+// Texte lisible sur la couleur d'une ligne : celui de l'exploitant si le contraste atteint 4,5:1 (WCAG AA), sinon noir ou blanc
+const luminance = hex => [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+  .map(c => (c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)).reduce((sum, c, i) => sum + c * [.2126, .7152, .0722][i], 0);
+const contrast = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
+const textOnCache = new Map();
+function textOn(color, wanted) {
+  const key = `${color}|${wanted}`;
+  if (!textOnCache.has(key)) {
+    const w = /^[0-9a-f]{6}$/i.test(wanted ?? '') ? wanted : 'FFFFFF';
+    textOnCache.set(key, contrast(color, w) >= 4.5 ? w : contrast(color, '000000') > contrast(color, 'FFFFFF') ? '000000' : 'FFFFFF');
+  }
+  return textOnCache.get(key);
+}
+const lineColors = l => `background:#${l.color};color:#${textOn(l.color, l.textColor)}`;
+// annonce aux lecteurs d'écran (résultats qui s'affichent sans que le focus bouge)
+let announceTimer = null;
+function announce(text) {
+  const el = $('#sr-status');
+  el.textContent = '';
+  clearTimeout(announceTimer);
+  announceTimer = setTimeout(() => { el.textContent = text; }, 150);   // vidé d'abord : un même texte est relu
+}
+const plural = (n, word) => `${n || 'Aucun'} ${word}${n > 1 ? 's' : ''}`;
+const APP_TITLE = document.title;
+const setTitle = t => { document.title = t ? `${t.replace(/\s+/g, ' ').trim()} – Grenzr` : APP_TITLE; };
+const badge = l => `<span class="badge ${l.mode}" style="${lineColors(l)}">${labelHtml(l.label ?? l.code ?? l.line)}</span>`;
+const miniBadge = l => `<span class="badge mini ${l.mode}" title="Correspondance ${esc(l.label)}" style="${lineColors(l)}">${labelHtml(l.label)}</span>`;
 
 // ---------- état ----------
 const state = { network: null, lineById: new Map(), stationById: new Map(), activeTab: 'route', refreshTimer: null };
@@ -192,6 +217,7 @@ const syncMobilityCounts = () => {
 map.on('zoomend', syncMobilityCounts);
 syncMobilityCounts();
 const layerControl = L.control.layers(null, { 'Lignes': layers.lines, 'Arrêts': layers.stations, 'Vélos & autos': layers.mobility }, { collapsed: true }).addTo(map);
+{ const t = layerControl.getContainer().querySelector('.leaflet-control-layers-toggle'); t.title = 'Calques de la carte'; t.setAttribute('aria-label', 'Calques de la carte'); t.setAttribute('role', 'button'); }
 
 function drawNetwork() {
   const { lines, stations } = state.network;
@@ -226,7 +252,10 @@ function showTab(tab) {
   // calques de l'onglet AVANT son rendu : l'itinéraire affiché par renderRoute masque les calques (focusLine)
   // et doit mémoriser ceux choisis par l'usager, pas ceux de l'onglet Lignes qu'on quitte
   applyMapMode(tab);
-  for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+  for (const b of document.querySelectorAll('.tabs button')) {
+    if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  }
+  setTitle(tab === 'route' ? '' : document.querySelector(`.tabs [data-tab="${tab}"]`).textContent);
   for (const v of ['lines', 'route', 'mobility', 'settings']) $(`#view-${v}`).hidden = v !== tab;
   if (tab === 'mobility') renderMobility();
   if (tab === 'settings') renderSettings();
@@ -276,7 +305,7 @@ function renderLines() {
       </button></li>`).join('')}
     </ul>`;
   $('#view-lines').innerHTML = `
-    <div class="search-box"><input class="search" id="stop-search" type="search" placeholder="Rechercher un arrêt…" autocomplete="off">${SEARCH_ICO}</div>
+    <div class="search-box"><input class="search" id="stop-search" type="search" placeholder="Rechercher un arrêt…" aria-label="Rechercher un arrêt" autocomplete="off">${SEARCH_ICO}</div>
     <ul class="list" id="stop-results"></ul>
     <div id="line-favs"></div>
     ${group('bus', 'Bus')}
@@ -305,6 +334,7 @@ function renderLines() {
         <span class="txt"><span class="title">${esc(s.name)} ${flag(s.country)}</span>
         <span class="sub">${esc(s.commune ?? '')} · ${sortLineIds(s.lines).map(l => l.label).join(' · ')}</span></span>
       </button></li>`).join('');
+    if (q.length >= 2) announce(`${plural(res.length, 'arrêt')} trouvé${res.length > 1 ? 's' : ''}`);
   });
 }
 
@@ -434,7 +464,7 @@ const copyrightYears = () => { const y = new Date().getFullYear(); return y > 20
 function openCredits() {
   const updated = state.network.generatedAt ? new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeZone: 'Europe/Paris' }).format(new Date(state.network.generatedAt)) : null;
   openDetail(`
-    <h3 class="about-title"><span class="about-name" aria-label="Grenzr">${gSvg('brand-g')}<span aria-hidden="true">renzr</span></span>
+    <h3 class="about-title" data-title="À propos"><span class="about-name" role="img" aria-label="Grenzr">${gSvg('brand-g')}<span aria-hidden="true">renzr</span></span>
       ${state.network.version ? `<span class="version-badge">v${esc(state.network.version)}</span>` : ''}</h3>
     <p class="meta">Transports des Trois Frontières, vus du côté français</p>
     <div class="about">
@@ -502,6 +532,7 @@ async function openLegal(back = null) {
     const res = await fetch('/mentions-legales.html');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     box.innerHTML = new DOMParser().parseFromString(await res.text(), 'text/html').querySelector('main').innerHTML;
+    if (box.isConnected) focusTitle(box);
   } catch {
     box.innerHTML = '<p class="meta">Page indisponible pour le moment. <a href="/mentions-legales">Ouvrir la page</a></p>';
   }
@@ -511,16 +542,49 @@ async function openLegal(back = null) {
 // back : { label, go } pour revenir à la fiche d'où l'on vient (arrêt, itinéraire) ; sinon retour à l'onglet
 // flèche retour dessinée (le caractère « ← » sort trop fin avec certaines polices, sur Android notamment)
 const BACK_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>';
+// Focus d'un écran à l'autre (clavier, lecteurs d'écran) : une fiche ouverte reçoit le focus sur son titre ;
+// au retour, il revient sur l'élément qui l'avait ouverte. openers : ces éléments, un par fiche empilée.
+// Repérés par leur sélecteur (l'écran est souvent redessiné) et au clic (Safari ne met pas le focus sur les boutons).
+let openers = [], stacking = true, lastActivated = null;
+document.addEventListener('click', e => { lastActivated = e.target.closest?.('button, a, [role="button"]') ?? null; }, true);
+function selectorOf(el) {
+  if (!el) return null;
+  if (el.id) return `#${CSS.escape(el.id)}`;
+  const data = [...el.attributes].filter(a => a.name.startsWith('data-'));
+  return data.length ? el.tagName.toLowerCase() + data.map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join('') : null;
+}
+// redessine sans empiler de nouvelle fiche (retour, changement de sens)
+function withoutStacking(fn) { stacking = false; try { fn(); } finally { stacking = true; } }
+function focusTitle(root) {
+  const h = root.querySelector('h3');
+  if (!h) return;
+  h.tabIndex = -1;
+  h.setAttribute('aria-level', '2');   // sous le titre de l'app (h1)
+  const text = h.cloneNode(true);
+  text.querySelectorAll('[aria-hidden="true"]').forEach(x => x.remove());   // chiffres des badges 60x, écrits deux fois
+  setTitle(h.dataset.title ?? text.textContent);
+  h.focus({ preventScroll: true });
+}
+function goBack(back) {
+  const opener = openers.pop();
+  withoutStacking(() => (back ? back.go() : showTab(state.activeTab)));
+  const el = opener && [...document.querySelectorAll(opener)].find(x => x.getClientRects().length);
+  if (el) el.focus({ preventScroll: false });
+  else if ($('#view-detail').hidden) document.querySelector(`.tabs [data-tab="${state.activeTab}"]`).focus({ preventScroll: true });
+}
 function openDetail(html, back = null, fav = null) {
   expandSheet();   // avant les recadrages de la carte (fitBounds) qui suivent
   clearInterval(state.refreshTimer);
   for (const v of ['lines', 'route', 'mobility', 'settings']) $(`#view-${v}`).hidden = true;
   const d = $('#view-detail');
+  if (d.hidden) openers = [];
+  if (stacking) openers.push(selectorOf(lastActivated));
   d.hidden = false;
   d.innerHTML = `<div class="detail-bar"><button class="back" id="back" aria-label="Retour${back?.label ? ` : ${esc(back.label)}` : ''}" title="Retour${back?.label ? ` : ${esc(back.label)}` : ''}">${BACK_ICON}</button>${fav ? starHtml(fav) : ''}</div>${html}`;
   if (fav) bindStar(d, fav);
   d.scrollTop = 0;
-  $('#back').addEventListener('click', () => (back ? back.go() : showTab(state.activeTab)));
+  $('#back').addEventListener('click', () => goBack(back));
+  focusTitle(d);
   return d;
 }
 // Ligne sélectionnée : on masque le reste de la carte (lignes, arrêts, vélos et autos), puis on le rétablit
@@ -558,11 +622,14 @@ function openLine(id, dirIdx = 0, { keepView = false, back = null } = {}) {
       const sep = s.commune && s.commune !== prev?.commune
         ? `<li class="commune-sep" aria-hidden="true"><span>${esc(s.commune)}</span> ${flag(s.country)}</li>` : '';
       return `${sep}
-      <li data-station-id="${esc(s.id)}"><button data-station="${esc(s.id)}" aria-label="${esc(s.name)}${s.commune ? `, ${esc(s.commune)}` : ''}">${esc(s.name)}
-        <span class="transfers">${sortLineIds(s.lines.filter(x => x !== id)).map(miniBadge).join('')}</span></button></li>`;
+      <li data-station-id="${esc(s.id)}"><button data-station="${esc(s.id)}">${esc(s.name)}${s.commune ? `<span class="sr-only">, ${esc(s.commune)}</span>` : ''}
+        ${s.lines.some(x => x !== id) ? `<span class="transfers"><span class="sr-only">. Correspondances : </span>${sortLineIds(s.lines.filter(x => x !== id)).map(miniBadge).join('<span class="sr-only">, </span>')}</span>` : ''}</button></li>`;
     }).join('')}
     </ol>`, back, { type: 'line', id });
-  d.querySelectorAll('[data-dir]').forEach(b => b.addEventListener('click', () => openLine(id, +b.dataset.dir, { back })));
+  d.querySelectorAll('[data-dir]').forEach(b => b.addEventListener('click', () => {
+    withoutStacking(() => openLine(id, +b.dataset.dir, { back }));
+    $(`#view-detail [data-dir="${b.dataset.dir}"]`).focus({ preventScroll: true });
+  }));
   loadAlerts().then(r => { const box = d.querySelector('#line-alerts'); if (box) box.innerHTML = alertCards(r.alerts.filter(a => a.lines.includes(id)), { fold: 2 }); });
   // un arrêt ouvert depuis la ligne revient à la ligne (dans le même sens, avec son propre retour)
   const toLine = { label: `Ligne ${l.label ?? l.code}`, go: () => openLine(id, dirIdx, { back }) };
@@ -644,7 +711,7 @@ async function openStation(id, { back = null, line = null, dir = null, at = null
     only = f;
     syncFilter();
     $('#deps').innerHTML = '<p class="empty">Chargement…</p>';
-    load();
+    load(true);
   };
   d.querySelectorAll('.line-filter').forEach(b => b.addEventListener('click', () => setFilter(only?.line === b.dataset.filter ? null : { line: b.dataset.filter, dir: null })));
   // cadran : date et heure des horaires affichés (libellé seulement quand ce n'est pas « maintenant »)
@@ -660,11 +727,11 @@ async function openStation(id, { back = null, line = null, dir = null, at = null
     at = r;
     syncClock();
     $('#deps').innerHTML = '<p class="empty">Chargement…</p>';
-    load();
+    load(true);
   });
   syncClock();
   let loadSeq = 0;
-  const load = async () => {
+  const load = async (say = false) => {   // say : annoncer le résultat (ouverture, filtre, date), pas à chaque actualisation
     const my = ++loadSeq;
     try {
       const r = await getDepartures(depsUrl(s.id, only, at), s.id, only, at);
@@ -672,17 +739,23 @@ async function openStation(id, { back = null, line = null, dir = null, at = null
       const board = [...(r.alerts ?? []), ...(r.tripAlerts ?? [])];
       const byId = new Map(board.map(a => [a.id, a]));
       const open = new Set([...d.querySelectorAll('#stop-alerts details[open]')].map(x => x.dataset.id));
+      const focusedAlert = document.activeElement?.closest('#stop-alerts details.alert')?.dataset.id;
       if ($('#stop-alerts')) {
         const more = d.querySelector('#stop-alerts .alert-more')?.open;
         $('#stop-alerts').innerHTML = alertCards(board, { withLines: true, fold: 2 });
         $('#stop-alerts').querySelectorAll('details.alert').forEach((x, i) => { x.dataset.id = board[i].id; x.open = open.has(board[i].id); });
         const m = d.querySelector('#stop-alerts .alert-more'); if (m) m.open = !!more;
       }
+      if (focusedAlert) d.querySelector(`#stop-alerts details[data-id="${CSS.escape(focusedAlert)}"] > summary`)?.focus({ preventScroll: true });
       const deps = liveDeps(r);
+      // la liste est redessinée : le focus reste sur le même départ (ou passe au premier s'il est parti)
+      const focused = $('#deps')?.contains(document.activeElement) ? selectorOf(document.activeElement) : null;
       if ($('#deps')) $('#deps').innerHTML = offlineNote(r) + (!deps.length ? '<p class="empty">Aucun départ prévu cette semaine.</p>'
         : deps.map(x => depRow(x, byId, !!at)).join(''))
         + ((r.later || !deps.length) ? flexHint(s) : '')
         + (r.realtimeOk || r.offline ? '' : '<p class="note">Temps réel Distribus indisponible : horaires théoriques.</p>');
+      if (focused) ($('#deps').querySelector(focused) ?? $('#deps').querySelector('.dep[data-key]'))?.focus({ preventScroll: true });
+      if (say && clock.isConnected) announce(deps.length ? `${plural(deps.length, 'départ')}. Prochain : ligne ${deps[0].label ?? deps[0].line ?? ''} vers ${deps[0].headsign} à ${timeFmt.format(new Date(deps[0].expected ?? deps[0].scheduled))}` : 'Aucun départ prévu cette semaine');
     } catch { $('#deps') && ($('#deps').innerHTML = `<p class="empty">${offlineStatus().online ? 'Impossible de charger les départs.' : 'Hors ligne : départs indisponibles pour cet arrêt.'}</p>${offlineHelp()}`); }
     if (s.chBoard) {
       try {
@@ -696,8 +769,8 @@ async function openStation(id, { back = null, line = null, dir = null, at = null
     }
   };
   syncFilter();
-  await load();
-  state.refreshTimer = setInterval(load, 30_000);
+  await load(true);
+  state.refreshTimer = setInterval(() => load(), 30_000);
 }
 
 // « demain », « lun. »… devant l'heure quand le départ n'est pas aujourd'hui
@@ -735,7 +808,7 @@ const pickDayWord = (date, cap = false) => pickDayText(pickOffset(date), cap);
 function pickDateTime(initial = null) {
   return new Promise(resolve => {
     const days = Array.from({ length: PICK_DAYS[1] - PICK_DAYS[0] + 1 }, (_, i) => PICK_DAYS[0] + i);
-    const wheel = (k, items) => `<div class="dt-wheel" data-w="${k}" tabindex="0">${items.map((t, i) => `<div class="dt-item" data-i="${i}">${t}</div>`).join('')}</div>`;
+    const wheel = (k, label, items) => `<div class="dt-wheel" data-w="${k}" tabindex="0" role="listbox" aria-label="${label}">${items.map((t, i) => `<div class="dt-item" role="option" id="dt-${k}-${i}" data-i="${i}" aria-selected="false">${t}</div>`).join('')}</div>`;
     const back = document.createElement('div');
     back.className = 'dt-backdrop';
     back.innerHTML = `<div class="dt-sheet" role="dialog" aria-modal="true" aria-label="Date et heure des départs">
@@ -743,11 +816,14 @@ function pickDateTime(initial = null) {
       <div class="dt-chips">${[['Dans 30 min', 30], ['Dans 1 h', 60], ['Dans 2 h', 120], ['Demain 7 h', 'morning'], ['Ce soir 20 h', 'evening']]
         .map(([t, v]) => `<button type="button" data-chip="${v}">${t}</button>`).join('')}</div>
       <div class="dt-wheels"><div class="dt-band"></div>
-        ${wheel('day', days.map(o => pickDayText(o, true)))}${wheel('h', Array.from({ length: 24 }, (_, i) => pad2(i)))}${wheel('m', Array.from({ length: 12 }, (_, i) => pad2(i * 5)))}
+        ${wheel('day', 'Jour', days.map(o => pickDayText(o, true)))}${wheel('h', 'Heure', Array.from({ length: 24 }, (_, i) => pad2(i)))}${wheel('m', 'Minutes', Array.from({ length: 12 }, (_, i) => pad2(i * 5)))}
       </div>
       <div class="dt-actions"><button type="button" class="dt-now">Maintenant</button><button type="button" class="dt-go"></button></div>
     </div>`;
+    // le reste de l'app est inerte tant que la feuille est ouverte ; le focus revient ensuite au bouton qui l'a ouverte
+    const opener = lastActivated;
     document.body.append(back);
+    sheetApp.inert = true;
     const W = Object.fromEntries([...back.querySelectorAll('.dt-wheel')].map(w => [w.dataset.w, w]));
     const idx = w => Math.max(0, Math.min(w.children.length - 1, Math.round(w.scrollTop / PICK_ROW)));
     const chosen = () => {
@@ -755,7 +831,14 @@ function pickDateTime(initial = null) {
       return { off, h, m, date: new Date(parisIso(`${pickYmd(off)}T${pad2(h)}:${pad2(m)}`)) };
     };
     const paint = () => {
-      for (const w of Object.values(W)) { const i = idx(w); [...w.children].forEach((c, k) => c.classList.toggle('on', k === i)); }
+      for (const w of Object.values(W)) {
+        const i = idx(w), on = w.children[i];
+        if (w.getAttribute('aria-activedescendant') === on.id) continue;
+        const old = w.querySelector('.on');
+        if (old) { old.classList.remove('on'); old.setAttribute('aria-selected', 'false'); }
+        on.classList.add('on'); on.setAttribute('aria-selected', 'true');
+        w.setAttribute('aria-activedescendant', on.id);
+      }
       const c = chosen(), word = pickDayText(c.off);
       back.querySelector('.dt-go').textContent = `Partir ${word ? word + ' ' : ''}à ${pad2(c.h)}:${pad2(c.m)}`;
     };
@@ -773,8 +856,8 @@ function pickDateTime(initial = null) {
       w.addEventListener('scroll', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(paint); }, { passive: true });
       w.addEventListener('click', e => { const it = e.target.closest('.dt-item'); if (it) w.scrollTo({ top: it.dataset.i * PICK_ROW, behavior: 'smooth' }); });
       w.addEventListener('keydown', e => {
-        const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
-        if (step) { e.preventDefault(); w.scrollTo({ top: (idx(w) + step) * PICK_ROW, behavior: 'smooth' }); }
+        const to = { ArrowUp: idx(w) - 1, ArrowDown: idx(w) + 1, Home: 0, End: w.children.length - 1 }[e.key];
+        if (to !== undefined) { e.preventDefault(); w.scrollTo({ top: to * PICK_ROW, behavior: 'instant' }); }
       });
     }
     back.querySelectorAll('[data-chip]').forEach(b => b.addEventListener('click', () => {
@@ -788,6 +871,8 @@ function pickDateTime(initial = null) {
     const close = value => {
       document.removeEventListener('keydown', onKey);
       back.classList.remove('open');
+      sheetApp.inert = false;
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
       setTimeout(() => back.remove(), 250);
       resolve(value);
     };
@@ -868,7 +953,7 @@ function depRow(x, alertsById = null, abs = false) {
   let sub = x.realtime ? (x.delayMin > 0 ? `Retard ${x.delayMin} min` : 'à l’heure') : '';
   if (x.cancelled) sub = 'supprimé';
   const cls = x.cancelled ? '' : x.delayMin > 0 ? 'late' : x.realtime ? 'rt' : '';
-  return `<div class="dep ${x.cancelled ? 'cancelled' : ''}" data-key="${esc(x.lineId)}|${x.dir ?? 0}" role="button" tabindex="0" title="Voir la ligne dans ce sens">${badge(x)}
+  return `<div class="dep ${x.cancelled ? 'cancelled' : ''}" data-key="${esc(x.lineId)}|${x.dir ?? 0}" data-at="${esc(x.scheduled)}" role="button" tabindex="0" title="Voir la ligne dans ce sens">${badge(x)}
     <span class="to">${esc(x.headsign)}${x.alerts?.length && alertsById ? `<small class="dep-alert">${svgIco(ALERT_ICON)}${esc(alertsById.get(x.alerts[0])?.title ?? '')}</small>` : ''}</span>
     <span class="when ${cls}" title="${timeFmt.format(sched)} prévu">${rel}<small>${sub}</small></span></div>`;
 }
@@ -881,7 +966,8 @@ async function loadMobility() {
   layers.mobility.clearLayers();
   for (const s of mobilityData.stations) {
     const icon = L.divIcon({ className: '', html: mobilityPin(s), iconSize: [28, 28], iconAnchor: [14, 14] });
-    L.marker([s.lat, s.lon], { icon, title: s.name })
+    // hors du parcours au clavier (plus de 300 repères) : la liste et la recherche de l'onglet donnent les mêmes stations
+    L.marker([s.lat, s.lon], { icon, title: s.name, keyboard: false })
       .bindPopup(`<strong>${esc(s.providerLabel)}</strong><br>${esc(cleanName(s.name))}<br>${s.available ?? '?'} ${s.kind === 'car' ? 'voiture(s)' : 'vélo(s)'} disponible(s)`)
       .addTo(layers.mobility);
   }
@@ -892,7 +978,7 @@ async function loadMobility() {
 }
 // Pictos des vélos et autos : cercle à la couleur du service, vélo ou auto en blanc
 // Le nombre de véhicules libres s'affiche en pastille quand on zoome de près (MOBILITY_COUNT_ZOOM)
-const PROVIDER_COLORS = { velospot: '#A3238E', 'velo-fluo': '#0069B4', citiz: '#00A99D' };
+const PROVIDER_COLORS = { velospot: '#A3238E', 'velo-fluo': '#0069B4', citiz: '#00857B' };
 const PICTOS = {
   bike: `<circle cx="8.6" cy="16.4" r="3.4"/><circle cx="19.4" cy="16.4" r="3.4"/>
     <path d="M8.6 16.4l3.4-5.8h5.7l1.7 5.8M12 10.6l2.7 5.8H8.6M17.7 10.6l-.7-2h2M11 8.6h2.4"/>`,
@@ -933,7 +1019,7 @@ function bindSearch(el, id, items, text, row, query, empty = 'Aucune station tro
     out.innerHTML = hits.length ? hits.slice(0, 20).map(row).join('') + (hits.length > 20 ? `<li class="meta">+ ${hits.length - 20} autres : précisez la recherche</li>` : '')
       : `<li class="empty">${empty}</li>`;
   };
-  input.addEventListener('input', search);
+  input.addEventListener('input', () => { search(); if (fold(input.value.trim()).length >= 2) announce(plural(out.querySelectorAll('button').length, 'station').replace('Aucun ', 'Aucune ')); });
   // rafraîchissement des disponibilités (toutes les minutes) : la recherche en cours est gardée
   if (query) { input.value = query; search(); }
 }
@@ -1007,7 +1093,7 @@ const VEHICLE_PICTOS = {
 function vehiclePicto(v, size = 28) {
   return `<span class="veh-picto ${v.realtime ? 'rt' : ''}" style="--c:#${v.color}"><svg viewBox="0 0 28 28" width="${size}" height="${size}" aria-hidden="true">
     <circle cx="14" cy="14" r="13" fill="#${v.color}" stroke="#fff" stroke-width="2"/>
-    <g fill="none" stroke="#${v.textColor || 'fff'}" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">${VEHICLE_PICTOS[v.mode] ?? VEHICLE_PICTOS.bus}</g>
+    <g fill="none" stroke="#${textOn(v.color, v.textColor)}" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">${VEHICLE_PICTOS[v.mode] ?? VEHICLE_PICTOS.bus}</g>
   </svg></span>`;
 }
 function vehicleIcon(v) {
@@ -1078,7 +1164,7 @@ function drawVehiclesOnStopList(now) {
   const list = document.querySelector('#view-detail ol.stops');
   if (!list || state.vehicleFocus?.type !== 'line') return;
   let layer = list.querySelector('.stop-vehicles');
-  if (!layer) { layer = document.createElement('div'); layer.className = 'stop-vehicles'; list.prepend(layer); }
+  if (!layer) { layer = document.createElement('li'); layer.className = 'stop-vehicles'; layer.setAttribute('aria-hidden', 'true'); list.prepend(layer); }
   const rows = [...list.querySelectorAll(':scope > li[data-station-id]')]; // sans les séparateurs de commune
   const indexOf = new Map(rows.map((li, i) => [li.dataset.stationId, i]));
   const centre = i => rows[i].offsetTop + rows[i].offsetHeight / 2;
@@ -1313,14 +1399,15 @@ function renderRoute() {
   const r = state.route;
   if (!r.from && myPlace()) r.from = myPlace();
   const v = $('#view-route');
+  const combo = 'role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="route-suggest"';
   v.innerHTML = `
     <form class="route-form" autocomplete="off">
       <div class="route-fields">
-        <label class="route-field"><span>De</span><input id="route-from" type="search" placeholder="Arrêt, adresse ou lieu" value="${esc(r.from?.name ?? '')}"></label>
-        <label class="route-field"><span>À</span><input id="route-to" type="search" placeholder="Arrêt, adresse ou lieu" value="${esc(r.to?.name ?? '')}"></label>
+        <label class="route-field"><span>De</span><input id="route-from" type="search" ${combo} placeholder="Arrêt, adresse ou lieu" value="${esc(r.from?.name ?? '')}"></label>
+        <label class="route-field"><span>À</span><input id="route-to" type="search" ${combo} placeholder="Arrêt, adresse ou lieu" value="${esc(r.to?.name ?? '')}"></label>
         <button type="button" class="route-swap" title="Inverser départ et arrivée" aria-label="Inverser départ et arrivée">⇅</button>
       </div>
-      <ul class="route-suggest" hidden></ul>
+      <ul class="route-suggest" id="route-suggest" role="listbox" aria-label="Suggestions" hidden></ul>
       <div class="route-when">
         <select id="route-when" aria-label="Quand">
           <option value="now" ${r.when === 'now' ? 'selected' : ''}>Partir maintenant</option>
@@ -1330,18 +1417,34 @@ function renderRoute() {
         <input id="route-time" type="datetime-local" ${r.when === 'now' ? 'hidden' : ''} value="${esc(r.time ?? localInputValue(new Date()))}">
       </div>
     </form>
-    <div id="route-results"></div>`;
+    <div id="route-results" role="region" aria-label="Itinéraires" tabindex="-1"></div>`;
   const suggest = v.querySelector('.route-suggest');
   let active = null, timer = null, seq = 0;
+  // liste de suggestions (motif « combobox ») : le focus reste dans le champ, picked est l'option désignée aux flèches
+  let picked = -1;
+  const setOpen = open => {
+    suggest.hidden = !open;
+    if (!open) pick(-1);
+    for (const f of ['from', 'to']) v.querySelector(`#route-${f}`).setAttribute('aria-expanded', String(open && f === active));
+  };
+  const pick = i => {
+    picked = i;
+    suggest.querySelectorAll('[data-i]').forEach((o, k) => { o.setAttribute('aria-selected', String(k === i)); if (k === i) o.scrollIntoView({ block: 'nearest' }); });
+    for (const f of ['from', 'to']) {
+      const input = v.querySelector(`#route-${f}`);
+      if (i >= 0 && f === active) input.setAttribute('aria-activedescendant', `route-opt-${i}`); else input.removeAttribute('aria-activedescendant');
+    }
+  };
   const choose = (field, place) => {
     r[field] = place; r.data = null;
     v.querySelector(`#route-${field}`).value = place.name;
-    suggest.hidden = true;
+    setOpen(false);
     if (field === 'from' && !r.to) v.querySelector('#route-to').focus();
-    else if (r.from && r.to) { document.activeElement?.blur(); expandSheet(); }   // départ et arrivée choisis : volet normal, la carte montre le trajet
+    else if (r.from && r.to) { $('#route-results').focus({ preventScroll: true }); expandSheet(); }   // départ et arrivée choisis : volet normal, la carte montre le trajet
     search();
   };
   const showSuggestions = async (field, q) => {
+    if (active !== field) setOpen(false);
     active = field;
     const items = [];
     if (myPlace() && (!q || fold('ma position').includes(fold(q)))) items.push(myPlace());
@@ -1361,11 +1464,13 @@ function renderRoute() {
     if (words.length) items.push(...state.network.stations
       .filter(s => s.lines.length && match(s) && !taken.has(String(s.id)))
       .slice(0, 5).map(stationPlace));
-    const draw = list => {
-      suggest.innerHTML = list.map((p, i) => `<li><button type="button" data-i="${i}">
-        <span class="sg-ico ${p.fav ? 'fav' : p.icon ? 'practical' : p.kind}">${p.fav ? '★' : p.icon ? `<svg viewBox="0 0 24 24" aria-hidden="true">${DEST_ICONS[p.icon] ?? DEST_ICONS.stop}</svg>` : p.kind === 'me' ? '◉' : p.kind === 'stop' ? '●' : '⌂'}</span>
-        <span>${esc(p.name)}${p.sub ? `<small>${esc(p.sub)}</small>` : ''}</span></button></li>`).join('');
-      suggest.hidden = !list.length;
+    const draw = (list, keep = -1) => {   // keep : option désignée, gardée quand les adresses s'ajoutent à la liste
+      suggest.innerHTML = list.map((p, i) => `<li role="option" id="route-opt-${i}" data-i="${i}" aria-selected="false">
+        <span aria-hidden="true" class="sg-ico ${p.fav ? 'fav' : p.icon ? 'practical' : p.kind}">${p.fav ? '★' : p.icon ? `<svg viewBox="0 0 24 24" aria-hidden="true">${DEST_ICONS[p.icon] ?? DEST_ICONS.stop}</svg>` : p.kind === 'me' ? '◉' : p.kind === 'stop' ? '●' : '⌂'}</span>
+        <span>${esc(p.name)}${p.sub ? `<small>${esc(p.sub)}</small>` : ''}</span></li>`).join('');
+      setOpen(!!list.length);
+      pick(keep < list.length ? keep : -1);
+      if (q.trim()) announce(plural(list.length, 'suggestion').replace('Aucun ', 'Aucune '));
       suggest.querySelectorAll('[data-i]').forEach(b => b.addEventListener('mousedown', e => { e.preventDefault(); choose(field, list[+b.dataset.i]); }));
     };
     draw(items);
@@ -1376,7 +1481,7 @@ function renderRoute() {
       if (my !== seq || active !== field || !Array.isArray(geo)) return;
       const seen = new Set(items.map(p => fold(p.name)));
       draw([...items, ...geo.filter(g => !seen.has(fold(g.name))).slice(0, 5)
-        .map(g => ({ name: g.name, sub: [g.city, g.country !== 'FR' ? g.country : ''].filter(Boolean).join(' · '), lat: g.lat, lon: g.lon, kind: g.type === 'stop' ? 'stop' : 'address' }))]);
+        .map(g => ({ name: g.name, sub: [g.city, g.country !== 'FR' ? g.country : ''].filter(Boolean).join(' · '), lat: g.lat, lon: g.lon, kind: g.type === 'stop' ? 'stop' : 'address' }))], picked);
     } catch { /* suggestions locales seulement */ }
   };
   for (const field of ['from', 'to']) {
@@ -1387,8 +1492,18 @@ function renderRoute() {
       if (!input.value) { r[field] = null; r.data = null; drawRouteResults(); }   // champ vidé : les destinations reviennent
       timer = setTimeout(() => showSuggestions(field, input.value), 250);
     });
-    input.addEventListener('blur', () => setTimeout(() => { if (active === field) suggest.hidden = true; input.value = r[field]?.name ?? ''; }, 150));
-    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); suggest.querySelector('[data-i]')?.dispatchEvent(new MouseEvent('mousedown')); } });
+    input.addEventListener('blur', () => setTimeout(() => { if (active === field && document.activeElement !== input) setOpen(false); input.value = r[field]?.name ?? ''; }, 150));
+    input.addEventListener('keydown', e => {
+      const options = suggest.querySelectorAll('[data-i]'), open = !suggest.hidden;
+      if (e.key === 'Enter') { e.preventDefault(); if (open) options[Math.max(0, picked)]?.dispatchEvent(new MouseEvent('mousedown')); }
+      else if (e.key === 'Escape' && open) { e.preventDefault(); setOpen(false); }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!open) return void showSuggestions(field, input.value === r[field]?.name ? '' : input.value);
+        const n = options.length, down = e.key === 'ArrowDown';
+        pick(down ? (picked + 1) % n : picked <= 0 ? n - 1 : picked - 1);
+      }
+    });
   }
   v.querySelector('.route-swap').addEventListener('click', () => { [r.from, r.to] = [r.to, r.from]; r.data = null; renderRoute(); search(); });
   v.querySelector('#route-when').addEventListener('change', e => {
@@ -1436,7 +1551,11 @@ async function search(cursor = null) {
   } catch (e) {
     if (r.key === key) r.error = e.message;
   } finally {
-    if (r.key === key) { r.loading = false; if (state.activeTab === 'route' && !$('#view-route').hidden) drawRouteResults(); }
+    if (r.key === key) { r.loading = false; if (state.activeTab === 'route' && !$('#view-route').hidden) {
+      drawRouteResults();
+      const its = r.data?.itineraries ?? [];
+      announce(r.error ? 'Calcul d’itinéraire indisponible' : its.length ? `${plural(its.length, 'itinéraire')}. Le premier part à ${timeFmt.format(new Date(its[0].start))} et arrive à ${timeFmt.format(new Date(its[0].end))}` : 'Aucun itinéraire trouvé');
+    } }
   }
 }
 
@@ -1507,7 +1626,7 @@ function drawDestinations(box) {
       <button type="button" class="photo-credits-btn" title="Crédits photo" aria-label="Crédits photo" aria-expanded="false" aria-controls="photo-credits">ⓘ</button></h2>
     <div class="discover-grid">${DISCOVER.map((d, i) => `
       <button class="discover-card" data-discover="${i}">
-        <img src="${esc(d.photo.src)}" alt="${esc(d.name)}" loading="lazy">
+        <img src="${esc(d.photo.src)}" alt="" loading="lazy">
         <span class="dc-txt"><strong>${esc(d.name)}</strong></span>
       </button>`).join('')}</div>
     <p class="photo-credits" id="photo-credits" hidden>Photos Wikimedia Commons : ${DISCOVER.map(d => `<a href="${esc(d.photo.page)}" target="_blank" rel="noopener">${esc(d.photo.author)}</a> (${esc(d.photo.license)})`).join(', ')}.</p>`;
@@ -1536,8 +1655,8 @@ function drawItinerary(it, fit) {
     }
   }
   const a = it.legs[0].from, b = it.legs.at(-1).to;
-  L.marker([a.lat, a.lon], { icon: L.divIcon({ className: '', html: '<div class="route-pin start"></div>', iconSize: [16, 16], iconAnchor: [8, 8] }) }).addTo(g);
-  L.marker([b.lat, b.lon], { icon: L.divIcon({ className: '', html: '<div class="route-pin end"></div>', iconSize: [16, 16], iconAnchor: [8, 8] }) }).addTo(g);
+  L.marker([a.lat, a.lon], { keyboard: false, icon: L.divIcon({ className: '', html: '<div class="route-pin start"></div>', iconSize: [16, 16], iconAnchor: [8, 8] }) }).addTo(g);
+  L.marker([b.lat, b.lon], { keyboard: false, icon: L.divIcon({ className: '', html: '<div class="route-pin end"></div>', iconSize: [16, 16], iconAnchor: [8, 8] }) }).addTo(g);
   if (fit) map.fitBounds(g.getBounds(), { padding: [30, 30], maxZoom: 16 });
 }
 
@@ -1634,7 +1753,7 @@ const favSubHtml = f => {
   if (f.type === 'line') return '';
   const s = favStation(f), l = f.line && state.lineById.get(f.line);
   const text = esc(f.line && f.dir != null ? favDirLabel(f) : s.commune ?? '');
-  return l ? `<span class="badge mini ${l.mode}" style="background:#${l.color};color:#${l.textColor}">${labelHtml(l.label)}</span> ${text}` : text;
+  return l ? `<span class="badge mini ${l.mode}" style="${lineColors(l)}">${labelHtml(l.label)}</span> ${text}` : text;
 };
 const favLead = f => (f.type === 'line' ? badge(state.lineById.get(f.id)) : svgIco(f.type === 'trip' ? FAV_ICONS.trip : FAV_ICONS.stop, 'fav-ico'));
 const favDirLabel = f => {

@@ -481,8 +481,8 @@ function openCredits() {
       <h2>Vie privée</h2>
       <p>Aucun compte. Vos favoris, abonnements, préférences d’affichage et horaires hors ligne restent enregistrés sur votre appareil.</p>
 
-      <p class="about-copyright">© ${copyrightYears()} Marc Wabnitz · Tous droits réservés<br>
-        <span>Les données restent sous leurs licences respectives (voir ci-dessus).</span></p>
+      <p class="about-copyright">© ${copyrightYears()} Marc Wabnitz · ${ext('https://github.com/kr0wab/grenzr', 'Code source')} sous licence ${ext('https://www.gnu.org/licenses/agpl-3.0.html', 'AGPL-3.0')}<br>
+        <span>Les données, cartes et photos restent sous leurs licences respectives (voir ci-dessus). Le nom et le logo Grenzr ne sont pas couverts par la licence du code.</span></p>
     </div>`);
 }
 

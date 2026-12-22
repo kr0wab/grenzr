@@ -194,3 +194,13 @@ Les fichiers envoyés à Cloud Build sont réglés par `.gcloudignore`, qui remp
   - Quand aucune relation ne colle aux arrêts (écart moyen > 120 m), le build retombe sur des traits droits d'arrêt à arrêt et l'indique dans sa sortie.
 - Le GTFS Fluo 68 est publié par tranches courtes (celui de décembre 2026 s'arrête le 31) : relancer `npm run build-data` quand une nouvelle version sort, sinon les cars 870 et 871 n'ont plus de départs. Leurs tracés viennent du `shapes.txt` du GTFS, pas d'OSM ; leur temps réel vient du GTFS-RT Fluo 68.
 - `countryOf` (pays d'un point, pour les arrêts sans commune et les vélos et autos) s'appuie sur les vraies frontières : `server/borders.json`, contours OSM du Haut-Rhin et des cantons de Bâle-Ville, Bâle-Campagne, Soleure et Jura, découpés au cadre `BORDERS_BOX`. Tout le reste du cadre est l'Allemagne. À regénérer avec `npm run borders` seulement si le cadre change ; hors cadre, l'ancienne règle approchée s'applique.
+
+## Licence
+
+Copyright © 2026 Marc Wabnitz. Le code est publié sous [GNU AGPL, version 3](LICENSE) (`AGPL-3.0-only`) : vous pouvez l'utiliser, le modifier et le redistribuer. Une version modifiée, même proposée seulement comme site web, doit donner accès à son code source sous la même licence.
+
+Ne sont pas couverts par cette licence :
+- **le nom et le logo Grenzr** (`public/brand/`, `design/`, `public/maquette-*`) : une version dérivée doit porter un autre nom et un autre logo ;
+- **les données et contenus de tiers** (horaires, tracés, frontières, fonds de carte, photos), qui gardent leurs propres licences. `server/borders.json` et une partie des tracés de `data/network.json` viennent d'OpenStreetMap (© contributeurs OpenStreetMap, ODbL). Le détail des sources est dans l'app (Réglages › À propos et crédits) et dans [RECHERCHE.md](RECHERCHE.md).
+
+Les services appelés par l'app ont aussi leurs règles. Transitous, par exemple, n'accepte que les applications open source et non commerciales ([conditions](https://transitous.org/usage-faq)).

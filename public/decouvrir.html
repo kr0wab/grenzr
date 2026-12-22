@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Bus, trams et trains des Trois Frontières : itinéraires et prochains départs autour de Saint-Louis, Huningue, Bâle et Weil.">
+<meta name="theme-color" content="#171412">
+<link rel="icon" href="/brand/icon2.svg" type="image/svg+xml">
+<title>Grenzr – les transports des Trois Frontières</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700;800&display=swap">
+<style>
+:root{--bg:#171412;--surface:#1F1B18;--card:#26211D;--chip:#352E28;--ink:#F2ECE6;--muted:#B3A69A;--line:#2F2924;--accent:#AA4430;--accent-text:#D57C57;--warm:#FFB454;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Lexend,system-ui,sans-serif;line-height:1.55}
+.wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+header{display:flex;justify-content:space-between;align-items:center;padding-top:20px;padding-bottom:8px}
+.logo{font-weight:800;font-size:1.6rem;letter-spacing:-.02em;color:var(--accent-text)}
+.brand-g{display:inline-block;height:.74em;width:.703em;margin-right:.03em}
+h1{font-size:clamp(2rem,6vw,3.2rem);line-height:1.12;letter-spacing:-.03em;margin:0 0 16px}
+h2{font-size:clamp(1.4rem,3.5vw,1.9rem);letter-spacing:-.02em;margin:0 0 20px}
+h3{margin:0 0 6px;font-size:1.05rem}
+p{margin:0}
+.muted{color:var(--muted)}
+.hero{display:grid;grid-template-columns:1.2fr 1fr;gap:40px;align-items:center;padding-top:40px;padding-bottom:56px}
+.hero p{font-size:1.1rem;margin-bottom:28px}
+.btn{display:inline-block;background:var(--accent);color:#fff;font-weight:600;text-decoration:none;padding:14px 24px;border-radius:999px}
+.btn:focus-visible{outline:2px solid var(--accent-text);outline-offset:3px}
+figure{margin:0;justify-self:center;width:100%;max-width:320px}
+.phone{background:var(--surface);border:8px solid #000;border-radius:38px;padding:0;overflow:hidden;box-shadow:0 20px 50px #0008}
+
+.badge{display:inline-flex;justify-content:center;align-items:center;min-width:2.6em;height:1.8em;padding:0 .6em;border-radius:999px;font-size:.82rem;font-weight:800}
+section{padding:48px 0}
+.lead{font-size:1.3rem;max-width:34em}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.card{background:var(--card);border-radius:16px;padding:22px}
+.lines{display:grid;gap:14px}
+.lines div{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.lines em{font-style:normal;color:var(--muted);width:11em}
+.steps{grid-template-columns:repeat(2,1fr)}
+.final{text-align:center}
+footer{padding:28px 0 40px;font-size:.85rem;color:var(--muted)}
+@media(max-width:760px){.hero,.cards,.steps{grid-template-columns:1fr}.hero{padding-top:24px}.lines em{width:100%}}
+.ico{width:30px;height:30px;margin-bottom:12px;fill:none;stroke:var(--accent-text);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.plan{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;opacity:.16}
+.plan path{fill:none;stroke-width:7;stroke-linecap:round;stroke-linejoin:round}
+.plan circle{fill:var(--bg);stroke-width:5}
+.flags{display:flex;gap:10px;margin-bottom:18px}
+.flags svg{width:36px;height:36px;border-radius:8px}
+.phone img{display:block;width:100%;height:auto}
+.os{width:22px;height:22px;margin-right:10px;vertical-align:-4px;fill:currentColor}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+footer p+p{margin-top:12px}
+footer a{color:var(--muted)}
+.banner{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:40px 24px;text-align:center}
+.banner .flags{justify-content:center}
+.banner h2{max-width:20em;margin:0 auto 14px}
+.banner .lead{margin:0 auto;font-size:1.05rem;color:var(--muted)}
+.free{list-style:none;margin:18px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;font-size:.9rem}
+.free li::before{content:"✓" / "";color:var(--accent-text);font-weight:700;margin-right:7px}
+</style>
+</head>
+<body>
+<svg class="plan" viewBox="0 0 1200 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path d="M-40 140 H260 L420 300 H760 L900 160 H1240" stroke="#324E96"/><path d="M180 -40 V220 L340 380 V620 L200 760 V940" stroke="#008200"/><path d="M-40 640 H180 L300 520 H620 L760 660 H1240" stroke="#FFD200"/><path d="M1040 -40 V280 L880 440 V700 L1000 820 V940" stroke="#E2007A"/><path d="M-40 420 H100 L260 580 L440 760 H840 L960 880 H1240" stroke="#00A651"/><path d="M520 -40 V100 L680 260 V460 L560 580 V940" stroke="#AA4430"/><circle cx="120" cy="140" r="9" stroke="#324E96"/><circle cx="260" cy="140" r="9" stroke="#324E96"/><circle cx="420" cy="300" r="9" stroke="#324E96"/><circle cx="600" cy="300" r="9" stroke="#324E96"/><circle cx="760" cy="300" r="9" stroke="#324E96"/><circle cx="900" cy="160" r="9" stroke="#324E96"/><circle cx="1080" cy="160" r="9" stroke="#324E96"/><circle cx="180" cy="80" r="9" stroke="#008200"/><circle cx="180" cy="220" r="9" stroke="#008200"/><circle cx="340" cy="380" r="9" stroke="#008200"/><circle cx="340" cy="500" r="9" stroke="#008200"/><circle cx="340" cy="620" r="9" stroke="#008200"/><circle cx="200" cy="760" r="9" stroke="#008200"/><circle cx="200" cy="860" r="9" stroke="#008200"/><circle cx="80" cy="640" r="9" stroke="#FFD200"/><circle cx="180" cy="640" r="9" stroke="#FFD200"/><circle cx="300" cy="520" r="9" stroke="#FFD200"/><circle cx="480" cy="520" r="9" stroke="#FFD200"/><circle cx="620" cy="520" r="9" stroke="#FFD200"/><circle cx="760" cy="660" r="9" stroke="#FFD200"/><circle cx="960" cy="660" r="9" stroke="#FFD200"/><circle cx="1120" cy="660" r="9" stroke="#FFD200"/><circle cx="1040" cy="60" r="9" stroke="#E2007A"/><circle cx="1040" cy="280" r="9" stroke="#E2007A"/><circle cx="880" cy="440" r="9" stroke="#E2007A"/><circle cx="880" cy="570" r="9" stroke="#E2007A"/><circle cx="880" cy="700" r="9" stroke="#E2007A"/><circle cx="1000" cy="820" r="9" stroke="#E2007A"/><circle cx="100" cy="420" r="9" stroke="#00A651"/><circle cx="260" cy="580" r="9" stroke="#00A651"/><circle cx="440" cy="760" r="9" stroke="#00A651"/><circle cx="580" cy="760" r="9" stroke="#00A651"/><circle cx="720" cy="760" r="9" stroke="#00A651"/><circle cx="840" cy="760" r="9" stroke="#00A651"/><circle cx="960" cy="880" r="9" stroke="#00A651"/><circle cx="520" cy="100" r="9" stroke="#AA4430"/><circle cx="680" cy="260" r="9" stroke="#AA4430"/><circle cx="680" cy="380" r="9" stroke="#AA4430"/><circle cx="680" cy="460" r="9" stroke="#AA4430"/><circle cx="560" cy="580" r="9" stroke="#AA4430"/><circle cx="560" cy="700" r="9" stroke="#AA4430"/><circle cx="560" cy="840" r="9" stroke="#AA4430"/></svg>
+<header class="wrap"><span class="logo" role="img" aria-label="Grenzr"><svg class="brand-g" viewBox="0 0 683 719" aria-hidden="true"><path fill="currentColor" d="M366 719C313.333 719 264.667 710 220 692C175.333 673.333 136.333 647.667 103 615C70.3333 582.333 45 544.333 27 501C9 457 0 409.333 0 358C0 307.333 9 260.333 27 217C45.6667 173 71.6667 135 105 103C138.333 70.3334 177.333 45 222 27C267.333 9 316 0 368 0C404.667 0 440 5.00002 474 15C508 25 538.667 39 566 57C593.333 75 616 95.3334 634 118L514.8 231.99C499.87 217.23 484.4 204.93 468.4 195.09C452.93 185.25 436.67 177.6 419.6 172.13C402.53 166.66 384.93 163.93 366.8 163.93C340.13 163.93 315.33 168.85 292.4 178.69C270 188.53 250.27 202.2 233.2 219.69C216.67 237.18 203.6 257.68 194 281.19C184.4 304.7 179.6 330.39 179.6 358.27C179.6 385.06 184.4 410.48 194 434.53C204.13 458.58 218 479.63 235.6 497.67C253.2 515.71 273.47 529.92 296.4 540.31C319.87 550.15 344.67 555.07 370.8 555.07C390.53 555.07 408.93 552.06 426 546.05C443.07 540.04 458.27 531.84 471.6 521.45C484.93 510.52 495.07 497.94 502 483.73C509.47 469.52 513.2 454.21 513.2 437.81V389H238.5C238.5 389 352.5 276.5 463.5 276.5C574.5 276.5 682 389 682 389C682.667 397 683 404 683 410C683 456 675 498 659 536C643 573.333 620.333 605.667 591 633C562.333 660.333 528.667 681.667 490 697C452 711.667 410.667 719 366 719Z"/></svg><span aria-hidden="true">renzr</span></span></header>
+<main>
+<div class="wrap hero">
+  <div>
+    <h1>Bus, trams et trains des Trois Frontières, au même endroit.</h1>
+    <p class="muted">Les prochains départs autour de Saint-Louis, Huningue, Bâle et Weil.</p>
+    <a class="btn" href="/">Voir mes prochains départs</a>
+    <ul class="free"><li>Gratuite</li><li>Sans installation, dans votre navigateur</li><li>Sans créer de compte</li></ul>
+  </div>
+  <figure>
+    <div class="phone"><img src="/decouvrir-media/departs.jpg" width="640" height="1386" alt="Application Grenzr : carte et prochains départs à l’arrêt Schifflände, à Bâle"></div>
+    
+  </figure>
+</div>
+<section><div class="wrap">
+  <div class="banner">
+  <div class="flags"><svg viewBox="0 0 30 30" role="img" aria-label="France"><path fill="#002654" d="M0 0h10v30H0z"/><path fill="#fff" d="M10 0h10v30H10z"/><path fill="#CE1126" d="M20 0h10v30H20z"/></svg><svg viewBox="0 0 30 30" role="img" aria-label="Suisse"><path fill="#DA291C" d="M0 0h30v30H0z"/><path fill="#fff" d="M12 6h6v6h6v6h-6v6h-6v-6H6v-6h6z"/></svg><svg viewBox="0 0 30 30" role="img" aria-label="Allemagne"><path fill="#000" d="M0 0h30v10H0z"/><path fill="#D00" d="M0 10h30v10H0z"/><path fill="#FFCE00" d="M0 20h30v10H0z"/></svg></div>
+  <h2>Enfin une app de transport unifiée pour les frontaliers</h2>
+  <p class="lead">Vous habitez d’un côté de la frontière et travaillez de l’autre ? Inutile de jongler entre les sites de chaque réseau.</p>
+  </div>
+</div></section>
+<section><div class="wrap"><h2 class="sr">Fonctionnalités</h2></div>
+<div class="wrap cards steps">
+  <div class="card"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19a2 2 0 1 0 4 0a2 2 0 0 0-4 0M19 7a2 2 0 1 0 0-4a2 2 0 0 0 0 4zM11 19h5.5a3.5 3.5 0 0 0 0-7h-8a3.5 3.5 0 0 1 0-7h4.5"/></svg><h3>Trouvez votre itinéraire</h3><p class="muted">D’un arrêt ou d’une adresse à l’autre, des deux côtés de la frontière, autour de Saint-Louis, Bâle et jusqu’à Mulhouse.</p></div>
+  <div class="card"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg><h3>Partez au bon moment</h3><p class="muted">Les prochains départs à votre arrêt, avec les retards en direct quand le réseau les communique.</p></div>
+  <div class="card"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M12 19h.01M9 15.5a4.5 4.5 0 0 1 5-.7M5.5 12a9 9 0 0 1 4-2.4M15 10a9 9 0 0 1 3.5 2M2 8.5a14 14 0 0 1 3.5-2.4M10.5 4.6A14 14 0 0 1 22 8.5"/></svg><h3>Même sans réseau</h3><p class="muted">Les horaires restent sur votre téléphone lorsque la connexion vous lâche de l’autre côté de la frontière.</p></div>
+  <div class="card"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 18a3 3 0 1 0 6 0a3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 19v-4l-3-3l5-4l2 3h3M16 5a1 1 0 1 0 2 0a1 1 0 1 0-2 0"/></svg><h3>Terminez à vélo</h3><p class="muted">Les vélos et voitures partagés disponibles près de vous.</p></div>
+</div></section>
+<section><div class="wrap">
+  <h2>Les lignes à suivre arrêt par arrêt</h2>
+  <p class="muted" style="margin:-8px 0 24px">Prochains départs et tracé sur la carte pour les lignes ci-dessous. La recherche d’itinéraire va plus loin : elle peut aussi emprunter d’autres lignes et d’autres réseaux.</p>
+  <div class="lines">
+    <div><em>Distribus</em><b class="badge" style="background:#0064C8;color:#FFFFFF">1</b><b class="badge" style="background:#E00000;color:#fff">2</b><b class="badge" style="background:#640064;color:#FFFFFF">5</b><b class="badge" style="background:#FF6400;color:#000">6</b><b class="badge" style="background:#646464;color:#FFFFFF">9</b><b class="badge" style="background:#646464;color:#FFFFFF">10</b><b class="badge" style="background:#D000B8;color:#fff">11</b><b class="badge" style="background:#5AC8D2;color:#000000">12</b><b class="badge" style="background:#5AC8D2;color:#000000">13</b><b class="badge" style="background:#96DC00;color:#000000">14</b><b class="badge" style="background:#5AC8D2;color:#000000">15</b></div>
+    <div><em>Lignes transfrontalières</em><b class="badge" style="background:#324E96;color:#FFFFFF">T3</b><b class="badge" style="background:#008200;color:#FFFFFF">603</b><b class="badge" style="background:#FFD200;color:#000000">604</b><b class="badge" style="background:#FF8CFF;color:#000000">608</b><b class="badge" style="background:#E2001A;color:#FFFFFF">220</b></div>
+    <div><em>Trams et bus suisses</em><b class="badge" style="background:#E2007A;color:#FFFFFF">T8</b><b class="badge" style="background:#F2B800;color:#000000">T10</b><b class="badge" style="background:#D7262E;color:#FFFFFF">T11</b><b class="badge" style="background:#808080;color:#000">50</b></div>
+    <div><em>Cars Fluo 68</em><b class="badge" style="background:#DC004B;color:#FFFFFF">870</b><b class="badge" style="background:#11539C;color:#FFFFFF">871</b></div>
+    <div><em>Trains</em><b class="badge" style="background:#0C3E8C;color:#FFFFFF">TER</b><b class="badge" style="background:#EC0016;color:#FFFFFF">RE7</b><b class="badge" style="background:#A0001E;color:#FFFFFF">RB27</b><b class="badge" style="background:#00A651;color:#000">S5</b><b class="badge" style="background:#0072BC;color:#FFFFFF">S6</b></div>
+  </div>
+</div></section>
+<section><div class="wrap">
+  <h2>Gardez Grenzr sous la main</h2>
+  <div class="cards steps">
+    <div class="card"><h3><svg class="os" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.15 6.9c-.95 0-2.42-1.08-3.96-1.04-2.04.03-3.91 1.18-4.96 3.01-2.12 3.68-.55 9.1 1.52 12.09 1.01 1.45 2.21 3.09 3.79 3.04 1.52-.07 2.09-.99 3.94-.99 1.83 0 2.35.99 3.96.95 1.64-.03 2.68-1.48 3.68-2.95 1.16-1.69 1.64-3.32 1.66-3.42-.04-.01-3.18-1.22-3.22-4.86-.03-3.04 2.48-4.49 2.6-4.56-1.43-2.09-3.62-2.32-4.39-2.38-2-.16-3.68 1.09-4.62 1.09zM15.53 3.83c.84-1.01 1.4-2.43 1.25-3.83-1.21.05-2.66.81-3.53 1.82-.78.9-1.45 2.34-1.27 3.71 1.34.1 2.72-.69 3.55-1.7z"/></svg>Sur iPhone</h3><p class="muted">Ouvrez Grenzr dans Safari, touchez Partager, puis « Sur l’écran d’accueil ».</p></div>
+    <div class="card"><h3><svg class="os" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M1 18.5C1.4 13.9 3.9 10.8 6.9 9.2L5 5.9a.6.6 0 0 1 1-.6l2 3.4c2.6-1 5.4-1 8 0l2-3.4a.6.6 0 0 1 1 .6l-1.9 3.3c3 1.6 5.500 4.7 5.9 9.3zM7 13.6a1.1 1.1 0 1 0 0 2.2a1.1 1.1 0 0 0 0-2.2zm10 0a1.1 1.1 0 1 0 0 2.2a1.1 1.1 0 0 0 0-2.2z"/></svg>Sur Android</h3><p class="muted">Ouvrez Grenzr dans Chrome, puis le menu ⋮, puis « Installer l’application » ou « Ajouter à l’écran d’accueil ».</p></div>
+  </div>
+</div></section>
+<section class="final"><div class="wrap">
+  <h2>Votre prochain départ vous attend</h2>
+  <a class="btn" href="/">Ouvrir Grenzr</a>
+</div></section>
+</main>
+<footer><div class="wrap"><p>Horaires et temps réel issus des données ouvertes des réseaux. Fond de carte : © Esri, HERE, Garmin, © contributeurs OpenStreetMap. Le détail des sources est dans l’application.</p>
+<p><a href="/mentions-legales">Mentions légales et confidentialité</a></p></div></footer>
+</body>
+</html>

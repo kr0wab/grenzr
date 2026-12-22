@@ -20,7 +20,7 @@ const STATIC = [
   ['/vendor/leaflet/', join(ROOT, 'node_modules/leaflet/dist/')],
   ['/', join(ROOT, 'public/')],
 ];
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.jpg': 'image/jpeg' };
 
 // Réponses compressées (brotli, sinon gzip) quand le navigateur l'accepte : l'API n'est pas compressée par
 // Firebase Hosting, et son volume (véhicules toutes les 30 s, réseau) pèse sur le transfert gratuit (360 Mo/jour).
@@ -121,6 +121,7 @@ async function serveStatic(res, pathname) {
     if (!pathname.startsWith(prefix)) continue;
     let rel = pathname.slice(prefix.length) || 'index.html';
     if (rel === 'mentions-legales') rel += '.html';   // même adresse courte que sur Firebase Hosting (firebase.json)
+    if (rel === 'decouvrir') rel = 'decouvrir.html';   // même adresse que sur Firebase Hosting (firebase.json)
     const file = normalize(join(dir, rel));
     if (!file.startsWith(dir)) break;
     try {

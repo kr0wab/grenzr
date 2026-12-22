@@ -6,7 +6,7 @@
 // - tuiles de la carte et police : copie locale d'abord, nombre de tuiles limité.
 // Le paquet d'horaires complet (/api/offline/pack) n'est PAS géré ici : l'app le garde dans IndexedDB.
 const VERSION = 'v1';
-const SHELL = `shell-${VERSION}`, DATA = `data-${VERSION}`, TILES = 'tiles-v1', FONTS = 'fonts-v1';
+const SHELL = 'shell-v2', DATA = `data-${VERSION}`, TILES = 'tiles-v1', FONTS = 'fonts-v1';
 const KEEP = [SHELL, DATA, TILES, FONTS];
 const MAX_TILES = 1500;          // ~25 Mo : la région aux zooms habituels
 const NET_TIMEOUT = 3500;        // réseau « présent mais inutilisable » (une barre à la frontière) : on n'attend pas plus
@@ -82,6 +82,8 @@ self.addEventListener('fetch', e => {
     const p = url.pathname;
     // page à part : ne doit pas remplacer l'app, gardée sous la clé '/'
     if (p === '/mentions-legales' || p === '/mentions-legales.html') return e.respondWith(networkFirst(req, SHELL, { key: '/mentions-legales.html' }));
+    // page de présentation : hors de l'app, elle ne doit pas prendre sa place dans la copie hors ligne
+    if (p.startsWith('/decouvrir')) return;
     if (req.mode === 'navigate') return e.respondWith(networkFirst(req, SHELL, { key: '/' }));
     if (p === '/api/network' || p === '/api/distriflex') return e.respondWith(networkFirst(req, DATA));
     if (p === '/api/departures') return e.respondWith(networkFirst(req, DATA, { markCached: true }));
